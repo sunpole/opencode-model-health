@@ -1,7 +1,7 @@
 #:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
 id = "model-health"
 name = "Model Health"
-version = "1.3.0"
+version = "1.3.1"
 contract = "1.22"
 description = "Статус моделей OpenCode в заголовке чата: индикатор сбоя и переключение на живую альтернативу"
 entry = "init.js"

@@ -961,6 +961,12 @@ module.exports = plugin.defineWindow((ctx) => {
   // ---------- panel opening ----------
 
   const autoOpenedSessions = new Set();
+  const autoOpenRetries = new Map();
+  const manuallyClosedSessions = new Set();
+  // Immediate attempt, then a few checks after the route/layout has settled:
+  // the host can restore saved panel state a moment after the route changes
+  // and hide a panel that was opened too early.
+  const AUTO_OPEN_RETRY_SECONDS = [0.15, 0.45, 1, 2, 4];
 
   function routedSessionId() {
     try {
@@ -971,11 +977,60 @@ module.exports = plugin.defineWindow((ctx) => {
     }
   }
 
+  function sessionIdFrom(session) {
+    return session && session.id ? String(session.id) : "";
+  }
+
+  function regionOpen(sid) {
+    try {
+      if (typeof Layout.RegionOpen !== "function") return null;
+      return !!Layout.RegionOpen(sid);
+    } catch {
+      return null;
+    }
+  }
+
+  function panelShown(sid) {
+    if (!sid) return false;
+    let state = null;
+    try {
+      if (typeof Layout.PanelState === "function") state = Layout.PanelState(SIDE_PANEL_ID, sid);
+    } catch {
+      state = null;
+    }
+    if (state === "visible") return true;
+    if (state === "selected") {
+      const open = regionOpen(sid);
+      return open !== false;
+    }
+    if (state === "closed" || state === "listed") return false;
+    // Older host without PanelState: fall back to the region flag if present.
+    return regionOpen(sid) === true;
+  }
+
+  function cancelAutoOpenRetry(sid) {
+    const pending = autoOpenRetries.get(sid);
+    if (!pending) return;
+    autoOpenRetries.delete(sid);
+    if (pending.handle != null) {
+      try {
+        task.cancel(pending.handle);
+      } catch {
+        // already settled
+      }
+    }
+  }
+
   function openSidePanel() {
     if (!Layout || typeof Layout.OpenPanel !== "function") return false;
     const sid = routedSessionId();
     try {
       Layout.OpenPanel(SIDE_PANEL_ID, sid ? { sessionId: sid } : undefined);
+      if (sid) {
+        manuallyClosedSessions.delete(sid);
+        autoOpenedSessions.add(sid);
+        cancelAutoOpenRetry(sid);
+      }
       return true;
     } catch {
       return false;
@@ -986,7 +1041,13 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!Layout || typeof Layout.TogglePanel !== "function") return openSidePanel();
     const sid = routedSessionId();
     try {
+      const wasShown = sid ? panelShown(sid) : false;
       Layout.TogglePanel(SIDE_PANEL_ID, sid ? { sessionId: sid } : undefined);
+      if (sid && wasShown && !panelShown(sid)) {
+        manuallyClosedSessions.add(sid);
+        autoOpenedSessions.add(sid);
+        cancelAutoOpenRetry(sid);
+      }
       return true;
     } catch {
       return openSidePanel();
@@ -1003,26 +1064,57 @@ module.exports = plugin.defineWindow((ctx) => {
     }
   }
 
-  // Open the side panel once per session and app run, so it is there after a
-  // restart or when a new session is opened. A tab the user closed stays
-  // closed for the rest of the run; on the next launch it opens again.
-  function autoOpenPanel() {
+  function applyAutoOpen(sid, attempt) {
     if (disposed) return;
+    if (!sid || manuallyClosedSessions.has(sid) || autoOpenedSessions.has(sid)) return;
     if (!Layout || typeof Layout.OpenPanel !== "function") return;
-    const sid = routedSessionId();
-    if (!sid || autoOpenedSessions.has(sid)) return;
+    if (attempt > 0 && routedSessionId() && routedSessionId() !== sid) return;
     try {
       if (typeof Layout.Narrow === "function" && Layout.Narrow()) return;
     } catch {
       // treat as a normal window
     }
-    try {
+    if (panelShown(sid)) {
       autoOpenedSessions.add(sid);
+      cancelAutoOpenRetry(sid);
+      return;
+    }
+    try {
       Layout.OpenPanel(SIDE_PANEL_ID, { sessionId: sid, transition: "none" });
       fitSidePanelWidth();
     } catch {
-      autoOpenedSessions.delete(sid);
+      // retry below
     }
+    const next = attempt + 1;
+    if (next > AUTO_OPEN_RETRY_SECONDS.length) return;
+    const existing = autoOpenRetries.get(sid);
+    if (existing && existing.handle != null) {
+      try {
+        task.cancel(existing.handle);
+      } catch {
+        // already settled
+      }
+    }
+    const entry = { handle: null };
+    autoOpenRetries.set(sid, entry);
+    entry.handle = task.delay(AUTO_OPEN_RETRY_SECONDS[next - 1], () => {
+      if (autoOpenRetries.get(sid) === entry) autoOpenRetries.delete(sid);
+      if (disposed || manuallyClosedSessions.has(sid) || autoOpenedSessions.has(sid)) return;
+      applyAutoOpen(sid, next);
+    });
+  }
+
+  // Open the side panel once per session and app run, so it is there after a
+  // restart or when a new session is opened. The host may restore saved panel
+  // state shortly after the route changes, so the result is verified and
+  // retried until the panel is really visible. A tab the user closed stays
+  // closed for the rest of the run; on the next launch it opens again.
+  function autoOpenPanel(session) {
+    if (disposed) return;
+    const sid = sessionIdFrom(session) || routedSessionId();
+    if (!sid) return;
+    if (manuallyClosedSessions.has(sid) || autoOpenedSessions.has(sid)) return;
+    applyAutoOpen(sid, 0);
   }
 
   function togglePanel() {
@@ -1790,6 +1882,13 @@ module.exports = plugin.defineWindow((ctx) => {
     fallback: true,
     mobile: { title: I18n.T("panel.tab"), order: 0, kind: "drawer" },
     render: (view, props) => renderPanel(view, "panel", props && props.sessionId),
+    onClose: (props) => {
+      const sid = props && props.sessionId ? String(props.sessionId) : "";
+      if (!sid) return;
+      manuallyClosedSessions.add(sid);
+      autoOpenedSessions.add(sid);
+      cancelAutoOpenRetry(sid);
+    },
   });
 
   ctx.AddPopover({
@@ -1861,16 +1960,19 @@ module.exports = plugin.defineWindow((ctx) => {
     // Models.Changed is optional on older hosts
   }
   try {
-    Sessions.RoutedChanged.Connect(() => {
+    Sessions.RoutedChanged.Connect((session) => {
       syncModel();
-      autoOpenPanel();
+      autoOpenPanel(session);
       triggerChange();
     });
   } catch {
     // optional
   }
   try {
-    Sessions.Changed.Connect(() => syncModel());
+    Sessions.Changed.Connect(() => {
+      syncModel();
+      autoOpenPanel();
+    });
   } catch {
     // optional
   }
@@ -1899,6 +2001,7 @@ module.exports = plugin.defineWindow((ctx) => {
   ctx.Disposing.Connect(() => {
     disposed = true;
     pendingManual = false;
+    for (const sid of Array.from(autoOpenRetries.keys())) cancelAutoOpenRetry(sid);
     if (pollHandle != null) {
       try {
         task.cancel(pollHandle);

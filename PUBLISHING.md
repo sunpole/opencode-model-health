@@ -2,7 +2,7 @@
 
 This folder is a review/staging copy. Nothing has been pushed to GitHub or published to npm.
 
-- [ ] Review the v1.2.1 diff and `AUDIT.md`.
+- [ ] Review the v1.3.1 diff and `AUDIT.md`.
 - [ ] Run `npm test` and `npm pack --dry-run --json` after final edits.
 - [ ] Manually test the GUI on the intended OpenCode Desktop version, including granting `network`, status failure/recovery, demo mode, and actual model switching.
 - [ ] Recheck the curated replacement order and confirm it is presented as advisory, not a benchmark-backed ranking.
@@ -23,5 +23,5 @@ This folder is a review/staging copy. Nothing has been pushed to GitHub or publi
 ## Install command after successful publication
 
 ```sh
-opencode plugin add opencode-model-health@1.2.1
+opencode plugin add opencode-model-health@1.3.1
 ```

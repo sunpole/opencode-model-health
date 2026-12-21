@@ -78,8 +78,11 @@ function createInstance(options = {}) {
   const contrib = { slots: [], dialogs: [], popovers: [], panels: [], commands: [] };
   const signals = {};
   const pending = [];
+  const panelStates = new Map();
+  const panelRegions = new Map();
+  let skipOpenPanelCalls = options.skipOpenPanelCalls || 0;
   let disposed = false;
-  let routedSession = options.routedSession || "session-test";
+  let routedSession = "routedSession" in options ? options.routedSession : "session-test";
   let currentModel = options.currentModel || {
     providerId: "opencode-go",
     modelId: "deepseek-v4.1-flash",
@@ -136,17 +139,40 @@ function createInstance(options = {}) {
     },
     Models: { Get: () => null, SetBadges: (badges) => calls.badges.push(badges), Changed: signal() },
     Layout: {
-      OpenPanel: (id, opts) => calls.panel.push({ op: "open", id, ...(opts || {}) }),
-      TogglePanel: (id, opts) => calls.panel.push({ op: "toggle", id, ...(opts || {}) }),
-      ClosePanel: (id, opts) => calls.panel.push({ op: "close", id, ...(opts || {}) }),
+      OpenPanel: (id, opts) => {
+        calls.panel.push({ op: "open", id, ...(opts || {}) });
+        const sid = String((opts && opts.sessionId) || routedSession || "");
+        if (!sid) return;
+        if (skipOpenPanelCalls > 0) { skipOpenPanelCalls--; return; }
+        panelStates.set(sid, "visible");
+        panelRegions.set(sid, true);
+      },
+      TogglePanel: (id, opts) => {
+        calls.panel.push({ op: "toggle", id, ...(opts || {}) });
+        const sid = String((opts && opts.sessionId) || routedSession || "");
+        if (!sid) return;
+        panelStates.set(sid, "closed");
+        panelRegions.set(sid, false);
+      },
+      ClosePanel: (id, opts) => {
+        calls.panel.push({ op: "close", id, ...(opts || {}) });
+        const sid = String((opts && opts.sessionId) || routedSession || "");
+        if (!sid) return;
+        panelStates.set(sid, "closed");
+        panelRegions.set(sid, false);
+      },
       ResizeSide: (width) => calls.panel.push({ op: "resize", width }),
       SideWidth: () => options.sideWidth || 0,
-      PanelState: () => options.panelState || "closed",
+      PanelState: (id, sid) => {
+        if (id !== "status") return "closed";
+        return panelStates.get(String(sid || routedSession || "")) || "closed";
+      },
+      RegionOpen: (sid) => !!panelRegions.get(String(sid || routedSession || "")),
       Narrow: () => !!options.narrow,
     },
     Sessions: {
       Get: (id) => ({ id: id || routedSession }),
-      Routed: () => ({ id: routedSession }),
+      Routed: () => (routedSession ? { id: routedSession } : null),
       RoutedChanged: signal(),
       Changed: signal(),
     },
@@ -199,13 +225,26 @@ function createInstance(options = {}) {
   function setNow(next) { currentTime = next; }
   function setRouted(id) {
     routedSession = id;
-    services.Sessions.RoutedChanged.Fire({ id });
+    services.Sessions.RoutedChanged.Fire(id ? { id } : undefined);
+  }
+  function emitRouted(sessionArg, routedId) {
+    routedSession = routedId;
+    services.Sessions.RoutedChanged.Fire(sessionArg);
+  }
+  function panelStateFor(id) { return panelStates.get(String(id || routedSession || "")) || "closed"; }
+  function runNextDelay(seconds) {
+    const handle = calls.delays.find((entry) => entry.seconds === seconds && !entry.cancelled && !entry.ran);
+    if (!handle) return false;
+    handle.ran = true;
+    handle.fn();
+    return true;
   }
   function command(id) { return contrib.commands.find((entry) => entry.id === id); }
   function dispose() { disposed = true; signals.disposing.Fire(); }
 
   return {
-    calls, contrib, view, storeData, command, setStatus, setNow, setRouted, dispose,
+    calls, contrib, view, storeData, command, setStatus, setNow, setRouted, emitRouted, dispose,
+    panelStateFor, runNextDelay, services,
     currentModel: () => currentModel,
     dialog: () => contrib.dialogs.find((entry) => entry.id === "details"),
     panel: () => contrib.panels.find((entry) => entry.id === "status"),
@@ -359,6 +398,45 @@ async function run() {
     assert.equal(opensAfter, 1, "a newly routed session should auto-open the panel once");
     inst.dispose();
     console.log("PASS 5 persistent side panel auto-opens once per session");
+  }
+
+  // 6. A late host restore that hides an early open is retried until visible.
+  {
+    const inst = createInstance({ status: status(), skipOpenPanelCalls: 1 });
+    await inst.wait();
+    const opens = () => inst.calls.panel.filter((entry) => entry.op === "open" && entry.id === "status" && entry.sessionId === "session-test");
+    assert.equal(opens().length, 1, "initial open attempt should be made");
+    assert.equal(inst.panelStateFor("session-test"), "closed", "first attempt is swallowed by the simulated host restore");
+    assert(inst.calls.delays.some((entry) => entry.seconds === 0.15 && !entry.cancelled), "auto-open retry should be scheduled");
+    assert(inst.runNextDelay(0.15), "first retry should run");
+    assert.equal(opens().length, 2, "retry should call OpenPanel again");
+    assert.equal(inst.panelStateFor("session-test"), "visible", "panel should be visible after the retry");
+    assert(inst.runNextDelay(0.45), "settling retry should run");
+    assert.equal(opens().length, 2, "no extra OpenPanel calls once the panel is visible");
+    inst.dispose();
+    console.log("PASS 6 auto-open retries until the panel is actually visible");
+  }
+
+  // 7. RoutedChanged uses its session argument even while Sessions.Routed is stale;
+  //    a panel closed by the user stays closed for the rest of the run.
+  {
+    const inst = createInstance({ status: status(), routedSession: "" });
+    await inst.wait();
+    assert(!inst.calls.panel.some((entry) => entry.op === "open"), "nothing should auto-open without a routed session");
+    inst.emitRouted({ id: "session-new" }, "");
+    await inst.wait();
+    assert(inst.calls.panel.some((entry) => entry.op === "open" && entry.sessionId === "session-new"), "RoutedChanged session argument should be used for auto-open");
+
+    const opensBefore = inst.calls.panel.filter((entry) => entry.op === "open" && entry.sessionId === "session-new").length;
+    inst.panelStateFor("session-new");
+    inst.panel().onClose({ sessionId: "session-new" });
+    inst.setRouted("session-other");
+    inst.setRouted("session-new");
+    await inst.wait();
+    const opensAfter = inst.calls.panel.filter((entry) => entry.op === "open" && entry.sessionId === "session-new").length;
+    assert.equal(opensAfter, opensBefore, "manually closed panel must not auto-open again in the same run");
+    inst.dispose();
+    console.log("PASS 7 stale Routed fallback and manual-close suppression");
   }
 
   console.log("ALL MODEL HEALTH TESTS PASSED");

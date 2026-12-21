@@ -1,0 +1,36 @@
+{
+  "name": "opencode-model-health",
+  "version": "1.3.0",
+  "description": "OpenCode Desktop model status, health alerts, and one-click model switching",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sunpole/opencode-model-health.git"
+  },
+  "homepage": "https://github.com/sunpole/opencode-model-health#readme",
+  "bugs": {
+    "url": "https://github.com/sunpole/opencode-model-health/issues"
+  },
+  "type": "commonjs",
+  "exports": {
+    "./gui-experimental": "./gui/plugin.toml"
+  },
+  "files": [
+    "gui",
+    "README.md",
+    "CHANGELOG.md",
+    "test-model-health.js"
+  ],
+  "scripts": {
+    "test": "node test-model-health.js"
+  },
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "opencode-desktop",
+    "model-health",
+    "status"
+  ]
+}

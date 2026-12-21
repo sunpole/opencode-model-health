@@ -1,7 +1,59 @@
-> **Состояние публикации:** исходники и тесты — в приватном репозитории [sunpole/opencode-model-health](https://github.com/sunpole/opencode-model-health); npm-пакет не опубликован. Регрессионные тесты проходят; см. `AUDIT.md` и `PUBLISHING.md`.
 # Model Health
 
-GUI-плагин OpenCode Desktop: показывает здоровье, цены и активность моделей ИИ в **постоянной боковой панели** сессии (вкладка «Статус моделей») и дублирует статус текущей модели индикатором в правом верхнем углу заголовка чата (слот `session.header`, перед счётчиком контекста).
+**An unofficial GUI plugin for the OpenCode Desktop shell** — model health, prices, and availability in a persistent side panel (GUI plugin contract `1.22`, developed against OpenCode Desktop 2.6.6). OpenCode Desktop itself is developed by the OpenCode team ([opencode.ai](https://opencode.ai)); this plugin is not affiliated with or endorsed by it.
+
+**Status:** public repository, version 1.3.1, MIT License. The npm package is not published yet. Automated tests: 7/7 pass (`npm test`).
+
+## Quick start
+
+### 1. Install from GitHub (recommended)
+
+Requires OpenCode Desktop 2.6.6+ and its bundled CLI (`opencode` 2.6.6+):
+
+```sh
+opencode plugin add github:sunpole/opencode-model-health
+```
+
+To pin a release: `opencode plugin add github:sunpole/opencode-model-health#v1.3.1`.
+
+OpenCode Desktop asks you to approve the plugin on first launch (it requests the `network` capability for `https://status.opencode.ai/api/status`). Manage or reload it in **Settings → Extensions → Plugins**.
+
+> If `opencode plugin add` says “Plugin package has no server, GUI, or TUI entrypoint”, your `opencode` CLI is older than 2.6.6. Use the CLI bundled with OpenCode Desktop 2.6.6+ (on Windows: `%LOCALAPPDATA%\Programs\ai.opencode.desktop\opencode-cli.exe`) or option 2.
+
+### 2. Local install (any OpenCode Desktop 2.6.x)
+
+```powershell
+git clone https://github.com/sunpole/opencode-model-health.git
+cd opencode-model-health
+./scripts/install.ps1        # Windows
+```
+
+```sh
+git clone https://github.com/sunpole/opencode-model-health.git
+cd opencode-model-health
+sh scripts/install.sh        # macOS / Linux
+```
+
+The script copies the plugin to `~/.config/opencode/plugins/model-health` (`%USERPROFILE%\.config\opencode\plugins\model-health` on Windows), where OpenCode Desktop discovers it automatically. Remove it with `-Uninstall` (PowerShell) or `--uninstall` (sh).
+
+### 3. Try without installing
+
+```sh
+opencode-desktop --plugin-dir ./gui
+```
+
+## Contributing, credits, license
+
+- **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md); bug reports and feature ideas are welcome via GitHub Issues. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+- **AI-assisted development:** this plugin was developed with the help of **DeepSeek V4.1 Flash 1214 (Max)** (`deepseek-v4.1-flash`, reasoning effort `max`). See [CREDITS.md](CREDITS.md).
+- **License:** [MIT](LICENSE). Maintainer: [@sunpole](https://github.com/sunpole).
+- **Security:** see [SECURITY.md](SECURITY.md).
+
+---
+
+# Model Health (русский)
+
+GUI-плагин для оболочки **OpenCode Desktop**: показывает здоровье, цены и активность моделей ИИ в **постоянной боковой панели** сессии (вкладка «Статус моделей») и дублирует статус текущей модели индикатором в правом верхнем углу заголовка чата (слот `session.header`, перед счётчиком контекста).
 
 ## Что показывает
 
@@ -68,6 +120,7 @@ GUI-плагин OpenCode Desktop: показывает здоровье, цен
 Плагин не показывает статические оценки лимитов, числа запросов или бенчмарков: такие значения меняются и не должны восприниматься как актуальные гарантии. Перед переключением проверьте доступность и цену в OpenCode.
 
 Если весь план помечен как сбойный, непроверенные модели не предлагаются как «живые» альтернативы.
+
 ## Файлы
 
 - `plugin.toml` — манифест (`contract = "1.22"`, `capabilities = ["network"]`, stores `visible`, `alerted`);
@@ -78,16 +131,25 @@ GUI-плагин OpenCode Desktop: показывает здоровье, цен
 
 Добавить `"-model-health"` в `plugins` в `~/.config/opencode/opencode.jsonc` (или выключить тумблером в Settings → Extensions → Plugins).
 
-## Установка после публикации
+## Установка
 
-После публикации npm-пакета его можно будет установить командой:
+**Из GitHub (рекомендуется, нужен CLI OpenCode 2.6.6+):**
 
 ```sh
-opencode plugin add opencode-model-health@1.3.1
+opencode plugin add github:sunpole/opencode-model-health
 ```
 
-Пакет пока не опубликован. При первом запуске OpenCode запросит разрешение capability `network`; плагин обращается к публичному `https://status.opencode.ai/api/status`.
+Закрепить версию: `opencode plugin add github:sunpole/opencode-model-health#v1.3.1`.
 
-## Публикационный статус
+**Локально (любой OpenCode Desktop 2.6.x):** склонируйте репозиторий и запустите `./scripts/install.ps1` (Windows) или `sh scripts/install.sh` (macOS/Linux). Скрипт копирует плагин в `~/.config/opencode/plugins/model-health`, откуда OpenCode Desktop подхватывает его автоматически. Удаление: `-Uninstall` / `--uninstall`.
 
-Плагин подготовлен под GUI plugin contract `1.22`. В пакете есть регрессионные тесты (`npm test`) и ручной UI-чек-лист. Лицензия и сопровождающий пока не выбраны. См. `AUDIT.md` перед публикацией.
+**Разовый запуск без установки:** `opencode-desktop --plugin-dir ./gui`.
+
+При первом запуске OpenCode запросит разрешение capability `network`; плагин обращается только к публичному `https://status.opencode.ai/api/status`. npm-пакет пока не опубликован; после публикации установка будет выполняться командой `opencode plugin add opencode-model-health@1.3.1`.
+
+## Статус и участие
+
+- Репозиторий публичный: [github.com/sunpole/opencode-model-health](https://github.com/sunpole/opencode-model-health), лицензия [MIT](LICENSE).
+- Плагин подготовлен под GUI plugin contract `1.22` (OpenCode Desktop 2.6.6); в пакете есть регрессионные тесты (`npm test`, 7/7) и ручной UI-чек-лист.
+- Разработка велась с помощью ИИ: **DeepSeek V4.1 Flash 1214 (Max)** (`deepseek-v4.1-flash`, reasoning effort `max`) — см. [CREDITS.md](CREDITS.md).
+- Как помочь проекту и что нужно для PR — [CONTRIBUTING.md](CONTRIBUTING.md); исторический аудит версии 1.2.1 — [AUDIT.md](AUDIT.md).

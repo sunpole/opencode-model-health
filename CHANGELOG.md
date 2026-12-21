@@ -1,9 +1,14 @@
+# История изменений Model Health
+
+> Разработка велась с помощью ИИ: **DeepSeek V4.1 Flash 1214 (Max)** (`deepseek-v4.1-flash`, reasoning effort `max`). Подробнее — в [CREDITS.md](CREDITS.md).
+
 ## 1.3.1 — 2026-12-21
 
 - **Надёжное автооткрытие панели после перезапуска.** Хост может восстановить сохранённое состояние боковой области через мгновение после смены сессии и скрыть панель, открытую слишком рано. Теперь плагин проверяет фактическое состояние (`Layout.PanelState` / `Layout.RegionOpen`) и повторяет открытие с задержками (0.15 / 0.45 / 1 / 2 / 4 с), пока панель не станет видимой.
 - **Смена сессии до обновления `Sessions.Routed()`.** При сигнале `RoutedChanged` используется переданный id сессии, поэтому новая или восстановленная сессия открывает панель, даже если `Sessions.Routed()` ещё возвращает пустое/старое значение.
 - **Защита ручного закрытия.** Закрытая пользователем вкладка (включая `onClose` и переключатель панели) больше не открывается повторно в текущем запуске; при следующем запуске панель снова откроется сама.
 - Добавлены регрессионные тесты 6 и 7 (всего 7).
+- Репозиторий открыт публично, добавлены лицензия MIT, `CREDITS.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, шаблоны GitHub и скрипты локальной установки `scripts/install.ps1` / `scripts/install.sh`.
 
 ## 1.3.0 — 2026-12-21
 
@@ -18,7 +23,6 @@
 - Alternative and “other Go models” lists now use the current OpenCode model catalog for availability and include newly listed enabled Go models. If the catalog is unavailable, the plugin no longer presents unverified static IDs as confirmed available.
 - Removed hard-coded plan limits, estimated request counts, benchmark scores, and subjective model-quality/price claims from the UI and localized strings. Prices continue to come from the live `/api/model` catalog; the preferred fallback order remains curated and is described as such.
 - Added regression tests for hostile JSON keys, long no-ID incidents, dynamic catalog entries, and preserving a supported reasoning variant during model switching.
-# История изменений Model Health
 
 ## 1.2.0 — 2026-12-21
 

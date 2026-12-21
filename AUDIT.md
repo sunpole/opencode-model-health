@@ -1,5 +1,8 @@
 # Model Health — post-fix staging audit
 
+> **Historical document.** This audit describes the v1.2.1 staging snapshot. The repository is now public (MIT),
+> releases `v1.3.0`/`v1.3.1` are published on GitHub; see `CHANGELOG.md` and `PUBLISHING.md` for the current state.
+
 Reviewed 2026-12-21. The staging package is version 1.2.1; the installed v1.2.0 plugin has not yet been updated. This is a static/code-and-mock review, not a security certification or full OpenCode Desktop integration test.
 
 ## Findings addressed in staging

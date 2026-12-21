@@ -3,18 +3,37 @@
 ## Current state (2026-12-22)
 
 - Public GitHub repository: <https://github.com/sunpole/opencode-model-health> (`main`, MIT License).
-- Releases/tags: `v1.3.0` and `v1.3.1` (later versions will be added on top).
-- npm package published: [`opencode-model-health@1.3.1`](https://www.npmjs.com/package/opencode-model-health) (public, `latest`).
-- GitHub install works with the desktop-bundled CLI 2.6.6+: `opencode plugin add github:sunpole/opencode-model-health`.
-- npm install works with an `opencode` CLI 2.6.6+: `opencode plugin add opencode-model-health@1.3.1`.
-- Local install scripts: `scripts/install.ps1` (Windows) and `scripts/install.sh` (macOS/Linux).
-- Installed and verified on OpenCode Desktop 2.6.6 (contract `1.22`). The npm 1.3.1 package was installed and loaded in a clean isolated profile via the bundled CLI 2.6.6.
+- Releases/tags: `v1.3.0`, `v1.3.1`, `v1.3.2`.
+- npm package: [`opencode-model-health@1.3.2`](https://www.npmjs.com/package/opencode-model-health) (public, `latest` after the owner runs the 2FA `npm publish`; `1.3.1` was the first published version).
+- Install with an `opencode` CLI 2.6.6+: `opencode plugin add opencode-model-health@1.3.2` (npm) or `opencode plugin add github:sunpole/opencode-model-health` (GitHub).
+- Local install scripts: `scripts/install.ps1` (Windows) and `scripts/install.sh` (macOS/Linux) for any OpenCode Desktop 2.6.x.
+- Installed and verified on OpenCode Desktop 2.6.6 (contract `1.22`). npm packages were installed and loaded in clean isolated profiles via the bundled CLI 2.6.6.
+
+## Version source of truth
+
+`package.json` `version` is the single source of truth. `scripts/sync-version.mjs`:
+
+- `npm run version:sync` — validates the top `CHANGELOG.md` section and writes the version to `gui/plugin.toml` and the version references in `README.md` (`package@X.Y.Z`, `#vX.Y.Z`, status lines);
+- `npm run version:check` — read-only check; runs first in `npm test` and in `prepublishOnly`, so `npm publish` is blocked if `package.json`, `gui/plugin.toml`, `CHANGELOG.md`, and `README.md` disagree.
+
+Release tags must be `v<version>` and match `package.json` (`version`).
 
 ## Notes on npm publishing
 
 - Publishing requires 2FA / one-time password confirmation in the browser; the account owner runs `npm publish --access public` interactively.
 - For a brand-new package name npm may briefly show a `0.0.0-stage` placeholder ("Temporary package placeholder for staged publishing") while the real version is being processed. Wait for `npm view <name> version` to return the real version; do not unpublish the placeholder.
-- The README inside an already published version cannot be changed without publishing a new version; update README/PUBLISHING on `main` and include the corrections in the next patch release.
+- The README inside an already published version cannot be changed without publishing a new version; update README/PUBLISHING on `main` and include the corrections in the next patch release (`1.3.2` exists because the `1.3.1` tarball had a stale README).
+
+## Release steps
+
+1. Add a `## X.Y.Z — YYYY-MM-DD` section at the top of `CHANGELOG.md`.
+2. Bump `version` in `package.json` (`npm version X.Y.Z --no-git-tag-version`).
+3. Run `npm run version:sync`.
+4. Run `npm test` and `npm pack --dry-run --json`.
+5. Commit, push `main`, create an annotated tag `vX.Y.Z`, push the tag, and create a GitHub Release with `-R sunpole/opencode-model-health --verify-tag` (`gh release create ... -F notes.md`).
+6. From a 2FA-authenticated terminal in the repository folder: `npm publish --access public` (`prepublishOnly` runs `npm test`).
+7. Verify `npm view opencode-model-health version`, `npm dist-tag ls opencode-model-health`, and install the exact version in a clean OpenCode profile.
+8. Update the "Current state" section of this file.
 
 ## Checklist for the next version
 
@@ -22,7 +41,7 @@
 - [ ] Run `npm test` and `npm pack --dry-run --json` after final edits.
 - [ ] Manually test the GUI on the intended OpenCode Desktop version, including granting `network`, status failure/recovery, demo mode, and actual model switching.
 - [ ] Confirm the license and maintainer details (MIT; Anton Mahomedov / sunpole).
-- [ ] Update versions in `package.json`, `gui/plugin.toml`, and `CHANGELOG.md` together.
-- [ ] Commit, push `main`, tag `vX.Y.Z`, create a GitHub Release, and edit `#vX.Y.Z` in README install instructions.
-- [ ] From a 2FA-authenticated terminal: `npm publish --access public`, then verify `npm view opencode-model-health version` and `npm dist-tag ls opencode-model-health`.
-- [ ] Install the exact npm version in a clean OpenCode profile and verify `Settings → Extensions → Plugins`.
+- [ ] Version updated via the release steps above; `npm run version:check` passes.
+- [ ] GitHub Release published and README install commands updated.
+- [ ] npm publish completed with 2FA; `latest` dist-tag points to the new version.
+- [ ] Exact npm version installed in a clean OpenCode profile; `Settings → Extensions → Plugins` verified.

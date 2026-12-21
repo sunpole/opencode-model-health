@@ -57,12 +57,13 @@ Use **Settings → Extensions → Plugins → Reload** otherwise.
 | `gui/plugin.toml` | Manifest: id, version, contract `1.22`, `network` capability, stores |
 | `gui/init.js` | Window half: header indicator, side panel, popover/dialog fallback, commands |
 | `gui/locales/*.json` | UI strings (English and Russian) |
-| `test-model-health.js` | Deterministic mock regression suite (`npm test`) |
-| `scripts/` | Local install/uninstall helpers |
+| `test-model-health.js` | Deterministic mock regression suite (part of `npm test`) |
+| `scripts/sync-version.mjs` | Version sync/check; `package.json` is the single source of truth |
+| `scripts/install.ps1`, `scripts/install.sh` | Local install/uninstall helpers (not shipped in the npm tarball) |
 
 ## Guidelines
 
-- Keep `gui/plugin.toml` and `package.json` versions in sync with `CHANGELOG.md`.
+- Never edit version numbers by hand in `gui/plugin.toml` or `README.md`; use the version workflow below.
 - Keep the plugin dependency-free at runtime (only the GUI API provided by OpenCode Desktop).
 - Do not request new capabilities unless the feature truly needs them; explain why in the PR.
 - User-facing strings belong in both locale files; new keys must exist in both.
@@ -71,10 +72,22 @@ Use **Settings → Extensions → Plugins → Reload** otherwise.
 - Describe the manual checks you performed (Desktop version, what you clicked, what you saw).
 - Commit messages: `Model Health <version>: <short summary>` for releases, or a clear imperative subject for smaller changes.
 
+## Versioning and release
+
+`package.json` is the single source of truth for the version. Do not edit versions in other files by hand:
+
+1. Add a `## X.Y.Z — YYYY-MM-DD` section at the top of `CHANGELOG.md`.
+2. Set the new version in `package.json` (for example `npm version X.Y.Z --no-git-tag-version`).
+3. Run `npm run version:sync`. It validates the `CHANGELOG.md` section and updates `gui/plugin.toml` and the version references in `README.md` (`package@X.Y.Z`, `#vX.Y.Z`, status lines).
+4. Run `npm test`. It runs `npm run version:check` first and fails if `package.json`, `gui/plugin.toml`, `CHANGELOG.md`, and `README.md` disagree.
+5. Commit, tag `vX.Y.Z`, push `main` and the tag, create a GitHub Release, then run `npm publish --access public` (the `prepublishOnly` hook runs `npm test` again; publishing needs 2FA confirmation).
+
+`npm run version:check` is also useful in CI. Release tags must be `v<version>` and match `package.json`.
+
 ## Pull request checklist
 
 - [ ] `npm test` passes.
-- [ ] Version bumped in `package.json`, `gui/plugin.toml`, and `CHANGELOG.md` (for user-visible changes).
+- [ ] For user-visible changes: `CHANGELOG.md` section added, version bumped in `package.json`, and `npm run version:sync` run.
 - [ ] Locale keys match in `en.json` and `ru.json`.
 - [ ] Manual check described (or explicitly not performed, with reason).
 - [ ] No secrets, no unrelated formatting churn.

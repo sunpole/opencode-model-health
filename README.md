@@ -1,6 +1,6 @@
 # Model Health
 
-[![npm](https://img.shields.io/npm/v/opencode-model-health.svg)](https://www.npmjs.com/package/opencode-model-health) [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![tests](https://img.shields.io/badge/tests-16%2F16-brightgreen)](PUBLISHING.md)
+[![npm](https://img.shields.io/npm/v/opencode-model-health.svg)](https://www.npmjs.com/package/opencode-model-health) [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![tests](https://img.shields.io/badge/tests-16%2F16-brightgreen)](PUBLISHING.md) [![Telegram](https://img.shields.io/badge/Telegram-@uNewsLog-26A5E4?logo=telegram&logoColor=white)](https://t.me/uNewsLog)
 
 **An unofficial GUI plugin for the OpenCode Desktop shell** — model health, prices, and availability in a persistent side panel (GUI plugin contract `1.22`, developed against OpenCode Desktop 2.6.6). OpenCode Desktop itself is developed by the OpenCode team ([opencode.ai](https://opencode.ai)); this plugin is not affiliated with or endorsed by it.
 
@@ -175,3 +175,16 @@ opencode plugin add github:sunpole/opencode-model-health
 - Разработка велась с помощью ИИ: **DeepSeek V4.1 Flash 1214 (Max)** (`deepseek-v4.1-flash`, reasoning effort `max`) — см. [CREDITS.md](CREDITS.md).
 - Как помочь проекту и что нужно для PR — [CONTRIBUTING.md](CONTRIBUTING.md); исторический аудит версии 1.2.1 — [AUDIT.md](AUDIT.md).
 - Версии: единственный источник — `package.json`; `npm run version:sync` обновляет `gui/plugin.toml` и ссылки в README, `npm test` проверяет согласованность (подробнее — в [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+---
+
+## OpenCode plugins by sunpole
+
+| Plugin | What it does |
+|---|---|
+| [Model Health](https://github.com/sunpole/opencode-model-health) | Live model health, prices and availability in an OpenCode Desktop side panel |
+| [Go Usage Pin](https://github.com/sunpole/opencode-go-usage-pin) | Pinned OpenCode Go limits (5h / weekly / monthly) with accurate alerts |
+| [AB Lab](https://github.com/sunpole/opencode-ab-lab) | A/B test OpenCode optimization plugins on your real projects |
+| [Prompt Fixer](https://github.com/sunpole/opencode-prompt-fixer) | Proofreads Russian prompts — typos, keyboard layout, punctuation — before sending |
+
+**Contacts:** GitHub Issues in this repository · Telegram [@uNewsLog](https://t.me/uNewsLog) · Maintainer [@sunpole](https://github.com/sunpole) · [Plugin standard](docs/PLUGIN_STANDARD.md)

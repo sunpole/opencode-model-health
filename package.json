@@ -1,7 +1,7 @@
 {
   "name": "opencode-model-health",
   "version": "1.3.3",
-  "description": "GUI plugin for the OpenCode Desktop shell: model status, prices, health alerts, and one-click model switching",
+  "description": "OpenCode Desktop GUI plugin: live AI model health, pricing, availability, rate limits and alerts in a side panel",
   "license": "MIT",
   "author": "Anton Mahomedov (sunpole) (https://github.com/sunpole)",
   "repository": {
@@ -39,10 +39,18 @@
     "opencode",
     "opencode-plugin",
     "opencode-desktop",
+    "opencode-v2",
     "opencode-go",
     "gui-plugin",
+    "desktop-plugin",
     "model-health",
     "model-status",
-    "pricing"
+    "model-pricing",
+    "model-availability",
+    "llm-pricing",
+    "pricing",
+    "status-monitor",
+    "ai-models",
+    "developer-tools"
   ]
 }

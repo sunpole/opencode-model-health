@@ -3,10 +3,10 @@
 ## Current state (2026-12-22)
 
 - Public GitHub repository: <https://github.com/sunpole/opencode-model-health> (`main`, MIT License).
-- Releases/tags on `main`: `v1.3.0`, `v1.3.1`, `v1.3.2`.
-- npm package: [`opencode-model-health@1.3.2`](https://www.npmjs.com/package/opencode-model-health) (public, `latest`; `1.3.1` was the first published version, `1.3.2` is the current published release, installed and verified in a clean isolated profile).
-- Local fix branch for version `1.3.3`: audit fixes (`MH-001`–`MH-006`, `MH-008`), 16/16 tests, not yet tagged or published; npm `latest` remains `1.3.2`.
-- Install with an `opencode` CLI 2.6.6+: `opencode plugin add opencode-model-health@1.3.2` (npm) or `opencode plugin add github:sunpole/opencode-model-health` (GitHub).
+- Releases/tags on `main`: `v1.3.0`, `v1.3.1`, `v1.3.2`, `v1.3.3`.
+- npm package: [`opencode-model-health@1.3.3`](https://www.npmjs.com/package/opencode-model-health) (public, `latest`; `1.3.1` was the first published version, `1.3.3` is the current published release).
+- Version `1.3.3` (commit `a17ff9b`) was published on 2026-12-22: audit fixes (`MH-001`–`MH-006`, `MH-008`), 16/16 tests, installed in the maintainer's OpenCode 2.6.6 profile (`opencode plugin list`: 1.3.3); live visual confirmation is still pending.
+- Install with an `opencode` CLI 2.6.6+: `opencode plugin add opencode-model-health@1.3.3` (npm) or `opencode plugin add github:sunpole/opencode-model-health` (GitHub).
 - Local install scripts: `scripts/install.ps1` (Windows) and `scripts/install.sh` (macOS/Linux) for any OpenCode Desktop 2.6.x.
 - Installed and verified on OpenCode Desktop 2.6.6 (contract `1.22`). npm packages were installed and loaded in clean isolated profiles via the bundled CLI 2.6.6.
 

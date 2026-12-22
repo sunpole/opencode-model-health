@@ -1,8 +1,16 @@
 # Model Health
 
+[![npm](https://img.shields.io/npm/v/opencode-model-health.svg)](https://www.npmjs.com/package/opencode-model-health) [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![tests](https://img.shields.io/badge/tests-16%2F16-brightgreen)](PUBLISHING.md)
+
 **An unofficial GUI plugin for the OpenCode Desktop shell** — model health, prices, and availability in a persistent side panel (GUI plugin contract `1.22`, developed against OpenCode Desktop 2.6.6). OpenCode Desktop itself is developed by the OpenCode team ([opencode.ai](https://opencode.ai)); this plugin is not affiliated with or endorsed by it.
 
-**Status:** public repository, version 1.3.3, MIT License. npm publication: 1.3.2 is the latest published release; 1.3.3 is prepared and pending publication. Automated tests: 16/16 pass (`npm test`).
+**Status:** public repository, version 1.3.3, MIT License. npm publication: 1.3.3 is the current published release (`latest`). Automated tests: 16/16 pass (`npm test`). The plugin is installed in the maintainer's OpenCode profile; live visual confirmation in OpenCode Desktop 2.6.6 is still pending.
+
+## Why use it
+
+- See the live health, prices and availability of OpenCode models in a persistent side panel.
+- Switch only to models that are actually available; unknown prices are shown as `—`, never as `$0`.
+- Avoid false success: the selected reasoning variant and rapid switching races are verified; a malformed API response keeps the last known status.
 
 ## Quick start
 
@@ -11,7 +19,7 @@
 Requires OpenCode Desktop 2.6.6+ and its bundled CLI (`opencode` 2.6.6+):
 
 ```sh
-opencode plugin add opencode-model-health@1.3.3     # from npm (pending 1.3.3 publication; npm latest is 1.3.2)
+opencode plugin add opencode-model-health@1.3.3     # from npm (current release)
 opencode plugin add github:sunpole/opencode-model-health   # or directly from GitHub
 ```
 
@@ -140,7 +148,7 @@ GUI-плагин для оболочки **OpenCode Desktop**: показыва�
 opencode plugin add opencode-model-health@1.3.3
 ```
 
-> 1.3.3 готовится к публикации; в npm `latest` пока 1.3.2.
+> 1.3.3 опубликована в npm и является текущим `latest`.
 
 **Из GitHub (нужен CLI OpenCode 2.6.6+):**
 
@@ -158,7 +166,7 @@ opencode plugin add github:sunpole/opencode-model-health
 
 ## Статус и участие
 
-- Репозиторий публичный: [github.com/sunpole/opencode-model-health](https://github.com/sunpole/opencode-model-health), в npm опубликована версия 1.3.2 (1.3.3 готовится к публикации), лицензия [MIT](LICENSE).
+- Репозиторий публичный: [github.com/sunpole/opencode-model-health](https://github.com/sunpole/opencode-model-health), в npm опубликована версия 1.3.3 (текущий `latest`), лицензия [MIT](LICENSE).
 - Плагин подготовлен под GUI plugin contract `1.22` (OpenCode Desktop 2.6.6); в пакете есть регрессионные тесты (`npm test`, 16/16) и ручной UI-чек-лист.
 - Разработка велась с помощью ИИ: **DeepSeek V4.1 Flash 1214 (Max)** (`deepseek-v4.1-flash`, reasoning effort `max`) — см. [CREDITS.md](CREDITS.md).
 - Как помочь проекту и что нужно для PR — [CONTRIBUTING.md](CONTRIBUTING.md); исторический аудит версии 1.2.1 — [AUDIT.md](AUDIT.md).

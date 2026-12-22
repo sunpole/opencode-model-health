@@ -1,6 +1,7 @@
 # Media assets — Model Health
 
 Already captured and used in README: `docs/assets/model-health-panel-dark.png` (real OpenCode Desktop 2.6.6, dark theme).
+Social banner captured: `docs/assets/model-health-social.png` (1280×640 PNG, generated background + exact text; upload in GitHub Settings → Social preview).
 
 These assets are for GitHub README, npm page and social previews. Screenshots/demo GIFs must be captured from the real plugin in OpenCode Desktop 2.6.6; do not generate fake UI screenshots with AI. Prompts, project names, tokens and personal paths must be removed.
 

@@ -239,11 +239,18 @@ function createInstance(options = {}) {
     handle.fn();
     return true;
   }
+  function setCurrentModel(next) { currentModel = next; }
   function command(id) { return contrib.commands.find((entry) => entry.id === id); }
   function dispose() { disposed = true; signals.disposing.Fire(); }
+  function runDelays(seconds, limit = 20) {
+    let count = 0;
+    while (count < limit && runNextDelay(seconds)) count++;
+    return count;
+  }
 
   return {
     calls, contrib, view, storeData, command, setStatus, setNow, setRouted, emitRouted, dispose,
+    setCurrentModel, runDelays,
     panelStateFor, runNextDelay, services,
     currentModel: () => currentModel,
     dialog: () => contrib.dialogs.find((entry) => entry.id === "details"),
@@ -270,6 +277,44 @@ function textValues(tree) {
     if (node.__ui === "text" && typeof node.args[0] === "string") out.push(node.args[0]);
   });
   return out;
+}
+
+function buttonByKey(tree, key) {
+  let found = null;
+  walk(tree, (node) => {
+    if (node.__ui === "button" && node.args[0] && node.args[0].key === key) found = node;
+  });
+  return found;
+}
+
+function rowByKey(tree, key) {
+  let found = null;
+  walk(tree, (node) => {
+    if (node.__ui === "row" && node.args[0] && node.args[0].key === key) found = node;
+  });
+  return found;
+}
+
+function customStatus(entries, compStatus = "operational") {
+  return {
+    status: compStatus,
+    updatedAt: nowBase,
+    stale: false,
+    components: [
+      {
+        service: "go",
+        status: compStatus,
+        reason: compStatus === "operational" ? "none" : "upstream",
+        breakdown: entries.map(([id, state, reason]) => ({
+          id,
+          status: state,
+          reason: reason || (state === "operational" ? "none" : "upstream"),
+          speed: { ttft: 1500, tps: 120 },
+        })),
+      },
+    ],
+    incidents: [],
+  };
 }
 
 async function run() {
@@ -437,6 +482,213 @@ async function run() {
     assert.equal(opensAfter, opensBefore, "manually closed panel must not auto-open again in the same run");
     inst.dispose();
     console.log("PASS 7 stale Routed fallback and manual-close suppression");
+  }
+
+  // 8. Malformed status payloads are rejected and do not overwrite good data.
+  {
+    const inst = createInstance({ status: status({ degraded: true }) });
+    await inst.wait();
+    assert.equal(inst.calls.notify.length, 1);
+    for (const bad of [{}, [], { status: "operational" }, { components: [] }, null]) {
+      inst.setStatus(bad);
+      inst.command("refresh").run();
+      await inst.wait();
+    }
+    const texts = textValues(inst.dialog().render(inst.view));
+    assert(texts.some((value) => value.includes("некорректный ответ status.opencode.ai")), "parse error should be shown: " + JSON.stringify(texts));
+    assert(texts.some((value) => value.includes("проблема у провайдера модели")), "previous good data should stay: " + JSON.stringify(texts));
+    assert(!texts.some((value) => value.includes("нет данных")), "good data must not turn into no-data");
+    inst.dispose();
+    console.log("PASS 8 malformed status payload rejected without losing previous data");
+  }
+
+  // 9. Alert dedupe is tracked per model across A -> B -> A.
+  {
+    const bothDown = customStatus([
+      ["deepseek-v4.1-flash", "degraded", "upstream"],
+      ["glm-5.3-flash", "degraded", "upstream"],
+    ], "degraded");
+    const inst = createInstance({ status: bothDown });
+    await inst.wait();
+    assert.equal(inst.calls.notify.length, 1, "initial outage should alert for A");
+    inst.setCurrentModel({ providerId: "opencode-go", modelId: "glm-5.3-flash", name: "GLM-5.3-Flash", variant: "max" });
+    inst.command("refresh").run();
+    await inst.wait();
+    assert.equal(inst.calls.notify.length, 2, "B outage should alert once");
+    inst.setCurrentModel({ providerId: "opencode-go", modelId: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash 1214", variant: "max" });
+    inst.command("refresh").run();
+    await inst.wait();
+    assert.equal(inst.calls.notify.length, 2, "returning to already-alerted A must not notify again");
+    inst.dispose();
+    console.log("PASS 9 per-model alert dedupe across model switches");
+  }
+
+  // 10. A mismatched reasoning variant is reported as a failed switch, not success.
+  {
+    const inst = createInstance({ status: status() });
+    await inst.wait();
+    inst.services.Composer.SetModel = (providerId, modelId, variant) => {
+      inst.calls.setModel.push({ providerId, modelId, variant });
+      inst.setCurrentModel({ providerId, modelId, variant: "high", name: modelId });
+    };
+    const tree = inst.dialog().render(inst.view);
+    const button = buttonByKey(tree, "mh-sw-opencode-go-glm-5.3-flash");
+    assert(button, "switch button should exist");
+    button.args[0].onPress();
+    await inst.wait();
+    inst.runDelays(0.15, 12);
+    const titles = inst.calls.toast.map((entry) => entry.title);
+    assert(titles.includes("Не удалось переключить модель"), "mismatched variant must report failure: " + JSON.stringify(titles));
+    assert(!titles.includes("Модель переключена"), "must not claim success: " + JSON.stringify(titles));
+    inst.dispose();
+    console.log("PASS 10 reasoning variant mismatch is reported as switch failure");
+  }
+
+  // 11. Rapid sequential switches only verify the latest operation.
+  {
+    const inst = createInstance({ status: status() });
+    await inst.wait();
+    let tree = inst.dialog().render(inst.view);
+    const toggle = rowByKey(tree, "model-health:others-toggle");
+    assert(toggle, "other Go models toggle should exist");
+    toggle.args[0].onPress();
+    tree = inst.dialog().render(inst.view);
+    const first = buttonByKey(tree, "mh-sw-opencode-go-glm-5.3-flash");
+    const second = buttonByKey(tree, "mh-sw-other-future-go-model");
+    assert(first && second, "both switch buttons should exist");
+    first.args[0].onPress();
+    second.args[0].onPress();
+    await inst.wait();
+    inst.runDelays(0.15, 40);
+    const titles = inst.calls.toast.map((entry) => entry.title);
+    assert.equal(inst.currentModel().modelId, "future-go-model");
+    assert(titles.includes("Модель переключена"), "latest switch should confirm success");
+    assert(!titles.includes("Не удалось переключить модель"), "stale switch must not report failure: " + JSON.stringify(titles));
+    inst.dispose();
+    console.log("PASS 11 rapid sequential switches ignore stale verification");
+  }
+
+  // 12. A valid empty catalog replaces the previous model list.
+  {
+    const inst = createInstance({ status: status() });
+    await inst.wait();
+    inst.services.Server.RequestAsync = async (_method, url) => {
+      if (url.startsWith("/api/model")) return { ok: true, json: { data: [] } };
+      return { ok: false, error: "unexpected request" };
+    };
+    inst.services.Models.Changed.Fire();
+    await inst.wait();
+    const texts = textValues(inst.dialog().render(inst.view));
+    const toggle = rowByKey(inst.dialog().render(inst.view), "model-health:others-toggle");
+    assert(!toggle, "empty catalog must remove the other-models toggle");
+    assert(!texts.some((value) => value.includes("Остальные модели Go")), "empty catalog must clear old models: " + JSON.stringify(texts));
+    inst.dispose();
+    console.log("PASS 12 empty catalog clears stale model list");
+  }
+
+  // 13. Concurrent catalog callers await one in-flight request.
+  {
+    const inst = createInstance({ status: status(), catalog: catalog([]) });
+    await inst.wait();
+    let requests = 0;
+    let resolveCatalog;
+    const pending = new Promise((resolve) => { resolveCatalog = resolve; });
+    inst.services.Server.RequestAsync = (_method, url) => {
+      if (url.startsWith("/api/model")) {
+        requests++;
+        return pending;
+      }
+      return Promise.resolve({ ok: false, error: "unexpected request" });
+    };
+    inst.services.Models.Changed.Fire();
+    const tree = inst.dialog().render(inst.view);
+    const button = buttonByKey(tree, "mh-sw-opencode-go-glm-5.3-flash");
+    assert(button, "tracked model switch button should exist without catalog");
+    button.args[0].onPress();
+    await inst.wait();
+    assert.equal(inst.calls.setModel.length, 0, "switch must wait for the in-flight catalog load");
+    resolveCatalog({
+      ok: true,
+      json: {
+        data: [
+          model("opencode-go", "deepseek-v4.1-flash", "DeepSeek V4.1 Flash 1214", ["max", "high"]),
+          model("opencode-go", "glm-5.3-flash", "GLM-5.3-Flash", ["max", "high"]),
+        ],
+      },
+    });
+    await inst.wait();
+    assert.equal(requests, 1, "concurrent catalog callers should share one request");
+    assert.equal(inst.calls.setModel.length, 1, "switch should proceed after catalog resolves");
+    assert.equal(inst.calls.setModel[0].variant, "max", "resolved catalog should preserve the reasoning variant");
+    inst.dispose();
+    console.log("PASS 13 concurrent catalog calls await one in-flight request");
+  }
+
+  // 14. Unknown/invalid prices are not displayed or treated as free ($0).
+  {
+    const free = {
+      providerID: "opencode-go",
+      modelID: "free-model",
+      name: "Free Model",
+      enabled: true,
+      cost: [{ input: 0, output: 0, cache: { read: 0 } }],
+      variants: [],
+    };
+    const instFree = createInstance({
+      status: status(),
+      catalog: catalog([free]),
+      currentModel: { providerId: "opencode-go", modelId: "free-model", name: "Free Model", variant: "max" },
+    });
+    await instFree.wait();
+    const freeTexts = textValues(instFree.dialog().render(instFree.view));
+    assert(freeTexts.some((value) => value.includes("запрос $0 · ответ $0 · кеш $0")), "explicit zero price should stay $0: " + JSON.stringify(freeTexts));
+    instFree.dispose();
+
+    const broken = {
+      providerID: "opencode-go",
+      modelID: "broken-model",
+      name: "Broken Model",
+      enabled: true,
+      cost: [{ input: "bad", output: null, cache: { read: "x" } }],
+      variants: [],
+    };
+    const instBroken = createInstance({
+      status: status(),
+      catalog: catalog([broken]),
+      currentModel: { providerId: "opencode-go", modelId: "broken-model", name: "Broken Model", variant: "max" },
+    });
+    await instBroken.wait();
+    const brokenTexts = textValues(instBroken.dialog().render(instBroken.view));
+    assert(brokenTexts.some((value) => value.includes("запрос — · ответ — · кеш —")), "unknown price must not display as $0: " + JSON.stringify(brokenTexts));
+    assert(!brokenTexts.some((value) => value.includes("$0")), "invalid cost must not become free: " + JSON.stringify(brokenTexts));
+    instBroken.dispose();
+    console.log("PASS 14 unknown prices differ from explicit free prices");
+  }
+
+  // 15. The OpenCode SDK dependency is pinned to an exact verified version.
+  {
+    const pkg = require("./package.json");
+    const dep = pkg.dependencies && pkg.dependencies["@opencode/plugin"];
+    assert(/^\d+\.\d+\.\d+$/.test(dep || ""), "@opencode/plugin must be pinned to an exact version, got " + dep);
+    console.log("PASS 15 @opencode/plugin dependency is pinned");
+  }
+
+  // 16. A late status response after disposal is ignored without errors.
+  {
+    const inst = createInstance({ status: status() });
+    await inst.wait();
+    const beforeNotify = inst.calls.notify.length;
+    let release;
+    const pending = new Promise((resolve) => { release = resolve; });
+    inst.services.Http.FetchAsync = () => pending;
+    inst.command("refresh").run();
+    await inst.wait(0);
+    inst.dispose();
+    release({ ok: true, json: status({ degraded: true }), text: "" });
+    await inst.wait();
+    assert.equal(inst.calls.notify.length, beforeNotify, "disposed plugin must not process a late response");
+    assert.equal(inst.calls.tasks.length, 0, "no async errors after dispose");
+    console.log("PASS 16 late status response after dispose is ignored");
   }
 
   console.log("ALL MODEL HEALTH TESTS PASSED");

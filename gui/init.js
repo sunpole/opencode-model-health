@@ -111,7 +111,8 @@ module.exports = plugin.defineWindow((ctx) => {
   let consecutiveErrors = 0;
   let windowShown = true;
   let lastModelKey = "";
-  let catalogInFlight = false;
+  let catalogPromise = null;
+  let switchSeq = 0;
 
   // ---------- small helpers ----------
 
@@ -185,8 +186,11 @@ module.exports = plugin.defineWindow((ctx) => {
   // ---------- status payload ----------
 
   function parseStatus(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const comps = Array.isArray(raw.components) ? raw.components : [];
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (typeof raw.status !== "string" || !raw.status.trim()) return null;
+    if (!Array.isArray(raw.components)) return null;
+    if (raw.incidents !== undefined && !Array.isArray(raw.incidents)) return null;
+    const comps = raw.components;
     const components = Object.create(null);
     for (const c of comps) {
       if (!c || typeof c.service !== "string") continue;
@@ -322,8 +326,36 @@ module.exports = plugin.defineWindow((ctx) => {
     return e && e.price ? e.price : null;
   }
 
+  function priceNumber(value) {
+    if (typeof value === "number") return isFinite(value) && value >= 0 ? value : null;
+    if (typeof value === "string" && value.trim()) {
+      const n = Number(value);
+      return isFinite(n) && n >= 0 ? n : null;
+    }
+    return null;
+  }
+
+  function parsePrice(cost) {
+    if (!cost || typeof cost !== "object" || Array.isArray(cost)) return null;
+    const cache = cost.cache && typeof cost.cache === "object" ? cost.cache : null;
+    return {
+      input: priceNumber(cost.input),
+      output: priceNumber(cost.output),
+      cacheRead: cache ? priceNumber(cache.read) : null,
+    };
+  }
+
+  function pricePaid(price) {
+    if (!price) return null;
+    if ((price.input != null && price.input > 0) || (price.output != null && price.output > 0)) return true;
+    if (price.input === 0 && price.output === 0) return false;
+    return null;
+  }
+
   function formatPrice(n) {
-    const v = Number(n) || 0;
+    if (n === null || n === undefined || n === "") return "—";
+    const v = Number(n);
+    if (!isFinite(v) || v < 0) return "—";
     if (v === 0) return "$0";
     let s;
     if (v >= 1) s = String(Math.round(v * 100) / 100);
@@ -334,8 +366,12 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   function formatDelta(target, base) {
-    const t = Number(target) || 0;
-    const b = Number(base) || 0;
+    if (target === null || target === undefined || target === "" || base === null || base === undefined || base === "") {
+      return { text: "—", dir: 0 };
+    }
+    const t = Number(target);
+    const b = Number(base);
+    if (!isFinite(t) || !isFinite(b) || t < 0 || b < 0) return { text: "—", dir: 0 };
     if (b === 0) {
       if (t === 0) return { text: "0%", dir: 0 };
       return { text: "+inf", dir: 1 };
@@ -372,7 +408,7 @@ module.exports = plugin.defineWindow((ctx) => {
   function priceSegments(providerId, modelId, base) {
     const p = priceOf(providerId, modelId);
     if (!p) return null;
-    const hasBase = !!(base && (base.input > 0 || base.output > 0 || base.cacheRead > 0));
+    const hasBase = !!(base && ((base.input != null && base.input > 0) || (base.output != null && base.output > 0) || (base.cacheRead != null && base.cacheRead > 0)));
     if (!hasBase) return [{ text: priceText(providerId, modelId), color: "text-faint" }];
     const parts = [
       ["price.input", p.input, base.input],
@@ -605,26 +641,20 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   function loadCatalog() {
-    if (disposed || catalogInFlight || !Server.IsLive()) return Promise.resolve();
-    catalogInFlight = true;
-    return new Promise((resolve) => {
+    if (disposed || !Server.IsLive()) return Promise.resolve();
+    if (catalogPromise) return catalogPromise;
+    catalogPromise = new Promise((resolve) => {
       task.spawn(async () => {
+        let list = null;
         try {
           const res = await Server.RequestAsync("GET", catalogPath(), null, { timeout: REQUEST_TIMEOUT_S });
           if (res && res.ok && res.json && Array.isArray(res.json.data)) {
-            const list = [];
+            list = [];
             for (const m of res.json.data) {
               if (!m || typeof m.providerID !== "string" || typeof m.modelID !== "string") continue;
               const cost = Array.isArray(m.cost) && m.cost[0] ? m.cost[0] : null;
-              const cache = cost && cost.cache && typeof cost.cache === "object" ? cost.cache : null;
-              const price = cost
-                ? {
-                    input: Number(cost.input) || 0,
-                    output: Number(cost.output) || 0,
-                    cacheRead: cache ? Number(cache.read) || 0 : 0,
-                  }
-                : null;
-              const paid = !!(price && (price.input > 0 || price.output > 0));
+              const price = parsePrice(cost);
+              const paid = pricePaid(price);
               const variants = Array.isArray(m.variants)
                 ? m.variants.map((v) => (v && typeof v.id === "string" ? v.id : "")).filter(Boolean)
                 : [];
@@ -640,18 +670,19 @@ module.exports = plugin.defineWindow((ctx) => {
                 defaultVariant: dv,
               });
             }
-            if (!disposed && list.length) {
-              state.models = list;
-              triggerChange();
-            }
           }
         } catch {
           // Catalog is optional; model IDs remain usable as display fallbacks.
         }
-        catalogInFlight = false;
+        if (!disposed && list !== null) {
+          state.models = list;
+          triggerChange();
+        }
+        catalogPromise = null;
         resolve();
       });
     });
+    return catalogPromise;
   }
 
   function pickVariant(providerId, modelId, wanted) {
@@ -739,16 +770,17 @@ module.exports = plugin.defineWindow((ctx) => {
 
   // ---------- switching ----------
 
-  function verifySwitch(providerId, modelId, name, variant, attempt) {
+  function verifySwitch(providerId, modelId, name, variant, attempt, op) {
     task.delay(0.15, () => {
-      if (disposed) return;
+      if (disposed || op !== switchSeq) return;
       let m = null;
       try {
         m = Composer.Model();
       } catch {
         m = null;
       }
-      if (m && m.providerId === providerId && m.modelId === modelId) {
+      const variantMatches = !variant || String(m.variant || "") === String(variant);
+      if (m && m.providerId === providerId && m.modelId === modelId && variantMatches) {
         syncModel();
         try {
           Popover.Close();
@@ -769,7 +801,7 @@ module.exports = plugin.defineWindow((ctx) => {
         return;
       }
       if (attempt < 4) {
-        verifySwitch(providerId, modelId, name, variant, attempt + 1);
+        verifySwitch(providerId, modelId, name, variant, attempt + 1, op);
         return;
       }
       try {
@@ -786,7 +818,9 @@ module.exports = plugin.defineWindow((ctx) => {
 
   function switchModel(providerId, modelId) {
     if (disposed) return;
+    const op = ++switchSeq;
     task.spawn(async () => {
+      if (disposed || op !== switchSeq) return;
       let active = false;
       try {
         active = Composer.Active() === true;
@@ -802,7 +836,7 @@ module.exports = plugin.defineWindow((ctx) => {
         return;
       }
       if (state.models.length === 0) await loadCatalog();
-      if (disposed) return;
+      if (disposed || op !== switchSeq) return;
 
       let cur = null;
       try {
@@ -827,7 +861,7 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         return;
       }
-      verifySwitch(providerId, modelId, name, variant, 0);
+      verifySwitch(providerId, modelId, name, variant, 0, op);
     });
   }
 
@@ -855,22 +889,46 @@ module.exports = plugin.defineWindow((ctx) => {
 
   // ---------- alerts and badge ----------
 
+  function readAlertedMap() {
+    const raw = alerted.Get();
+    const map = Object.create(null);
+    if (typeof raw !== "string" || !raw) return map;
+    if (raw.charAt(0) === "{") {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          for (const key of Object.keys(parsed)) if (parsed[key] === true) map[key] = true;
+          return map;
+        }
+      } catch {
+        // fall through to the legacy single-key format
+      }
+    }
+    // Legacy values held one "service:model:incident" key.
+    const parts = raw.split(":");
+    if (parts.length >= 2 && parts[0] && parts[1]) map[parts[0] + ":" + parts[1]] = true;
+    return map;
+  }
+
+  function writeAlertedMap(map) {
+    alerted.Set(Object.keys(map).length ? JSON.stringify(map) : "");
+  }
+
   function processTransitionAlerts() {
     const cur = currentHealth();
     if (!cur.model || !cur.service || !cur.health) return;
     const keyBase = cur.service + ":" + cur.model.modelId;
-    const prev = alerted.Get();
+    const tracked = readAlertedMap();
     const name = displayName(cur.model.providerId, cur.model.modelId, cur.model.name);
 
     if (isDown(cur.health.state)) {
-      const data = viewData();
-      const inc = activeIncident(data, cur.service, cur.model.modelId);
-      const key = keyBase + ":" + (inc && inc.id ? inc.id : "unidentified");
-      // Alert once per continuous degraded state. The status feed may omit an
-      // incident ID; updatedAt buckets must not turn one long failure into repeats.
-      if (typeof prev === "string" && prev.startsWith(keyBase + ":")) return;
-      alerted.Set(key);
+      // Alert once per continuous degraded state of each model, independent of
+      // incident IDs and of other models' alert state.
+      if (tracked[keyBase]) return;
+      tracked[keyBase] = true;
+      writeAlertedMap(tracked);
 
+      const data = viewData();
       const peers = recommendations(cur, 1);
       const peer = peers[0] || null;
       const reason = reasonText(cur.health.reason) || I18n.T("reason.unknown");
@@ -888,6 +946,8 @@ module.exports = plugin.defineWindow((ctx) => {
         label: I18n.T("action.details"),
         run: () => openPanel(),
       });
+      const inc = activeIncident(data, cur.service, cur.model.modelId);
+      const alertKey = keyBase + ":" + (inc && inc.id ? inc.id : "unidentified");
       try {
         Toast.Show({
           title: I18n.T("alert.title", { model: name }),
@@ -902,7 +962,7 @@ module.exports = plugin.defineWindow((ctx) => {
       }
       try {
         Notifications.Notify({
-          id: "model-health:" + key,
+          id: "model-health:" + alertKey,
           title: I18n.T("alert.title", { model: name }),
           body,
           sound: true,
@@ -914,8 +974,9 @@ module.exports = plugin.defineWindow((ctx) => {
       return;
     }
 
-    if (typeof prev === "string" && prev.startsWith(keyBase + ":")) {
-      alerted.Set("");
+    if (tracked[keyBase]) {
+      delete tracked[keyBase];
+      writeAlertedMap(tracked);
       if (cur.health.state === "operational") {
         try {
           Toast.Show({
@@ -1588,7 +1649,7 @@ module.exports = plugin.defineWindow((ctx) => {
       const body = [];
       // Prices of the current model: every other row shows its delta to these.
       const basePrice = cur.model ? priceOf(cur.model.providerId, cur.model.modelId) : null;
-      const hasBasePrice = !!(basePrice && (basePrice.input > 0 || basePrice.output > 0 || basePrice.cacheRead > 0));
+      const hasBasePrice = !!(basePrice && ((basePrice.input != null && basePrice.input > 0) || (basePrice.output != null && basePrice.output > 0) || (basePrice.cacheRead != null && basePrice.cacheRead > 0)));
 
       // demo-mode banner
       if (state.demo && state.demoTarget) {

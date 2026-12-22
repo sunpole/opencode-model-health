@@ -1,6 +1,6 @@
 {
   "name": "opencode-model-health",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "GUI plugin for the OpenCode Desktop shell: model status, prices, health alerts, and one-click model switching",
   "license": "MIT",
   "author": "Anton Mahomedov (sunpole) (https://github.com/sunpole)",
@@ -33,7 +33,7 @@
     "prepublishOnly": "npm test"
   },
   "dependencies": {
-    "@opencode/plugin": "latest"
+    "@opencode/plugin": "2.6.6"
   },
   "keywords": [
     "opencode",

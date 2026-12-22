@@ -2,7 +2,7 @@
 
 **An unofficial GUI plugin for the OpenCode Desktop shell** — model health, prices, and availability in a persistent side panel (GUI plugin contract `1.22`, developed against OpenCode Desktop 2.6.6). OpenCode Desktop itself is developed by the OpenCode team ([opencode.ai](https://opencode.ai)); this plugin is not affiliated with or endorsed by it.
 
-**Status:** public repository, version 1.3.2, MIT License. Published on npm as [`opencode-model-health@1.3.2`](https://www.npmjs.com/package/opencode-model-health). Automated tests: 7/7 pass (`npm test`).
+**Status:** public repository, version 1.3.3, MIT License. npm publication: 1.3.2 is the latest published release; 1.3.3 is prepared and pending publication. Automated tests: 16/16 pass (`npm test`).
 
 ## Quick start
 
@@ -11,11 +11,11 @@
 Requires OpenCode Desktop 2.6.6+ and its bundled CLI (`opencode` 2.6.6+):
 
 ```sh
-opencode plugin add opencode-model-health@1.3.2     # from npm
+opencode plugin add opencode-model-health@1.3.3     # from npm (pending 1.3.3 publication; npm latest is 1.3.2)
 opencode plugin add github:sunpole/opencode-model-health   # or directly from GitHub
 ```
 
-Pin a GitHub release: `opencode plugin add github:sunpole/opencode-model-health#v1.3.2`.
+Pin a GitHub release: `opencode plugin add github:sunpole/opencode-model-health#v1.3.3`.
 
 OpenCode Desktop asks you to approve the plugin on first launch (it requests the `network` capability for `https://status.opencode.ai/api/status`). Manage or reload it in **Settings → Extensions → Plugins**.
 
@@ -72,10 +72,10 @@ GUI-плагин для оболочки **OpenCode Desktop**: показыва�
   - список отслеживаемых моделей OpenCode со статусами, скоростью и кнопками переключения;
   - раскрывающийся список включённых моделей Go из текущего серверного каталога; для моделей без публичного статуса доступность не гарантируется;
   - кнопки «Обновить», «Открыть status.opencode.ai» и примечание, что переключение действует только в текущем чате.
-- **Разница цен у каждой модели**: строка `запрос ±N% · ответ ±N% · кеш ±N%` относительно текущей модели (цена за 1M токенов, кеш — чтение из кэша). Дороже — красным, дешевле — зелёным, та же цена — приглушённым `0%`. В карточке текущей модели — её абсолютные цены и легенда. Цены берутся из каталога сервера `/api/model` (`cost[0].input`, `cost[0].output`, `cost[0].cache.read`).
-- **Уведомления**: при переходе текущей модели в сбой — тост с кнопками «→ <модель>» и «Подробнее» + системное уведомление (один раз на инцидент). При восстановлении — тост «снова работает».
+- **Разница цен у каждой модели**: строка `запрос ±N% · ответ ±N% · кеш ±N%` относительно текущей модели (цена за 1M токенов, кеш — чтение из кэша). Дороже — красным, дешевле — зелёным, та же цена — приглушённым `0%`. В карточке текущей модели — её абсолютные цены и легенда. Цены берутся из каталога сервера `/api/model` (`cost[0].input`, `cost[0].output`, `cost[0].cache.read`). Неизвестные или некорректные значения показываются как `—` и не приравниваются к бесплатным (`$0`).
+- **Уведомления**: при переходе текущей модели в сбой — тост с кнопками «→ <модель>» и «Подробнее» + системное уведомление (один раз на непрерывный сбой каждой модели). При восстановлении — тост «снова работает».
 - **Бейджи в списке моделей** (`Models.SetBadges`): у деградировавших моделей OpenCode Go / PAYG / Free появляется бейдж «сбой».
-- **Переключение** (`Composer.SetModel`): сохраняет вариант рассуждений (например, `max`), если он есть у целевой модели, иначе берёт её вариант по умолчанию. Результат проверяется через `Composer.Model()`, об успехе/неудаче сообщает тост.
+- **Переключение** (`Composer.SetModel`): сохраняет вариант рассуждений (например, `max`), если он есть у целевой модели, иначе берёт её вариант по умолчанию. Результат проверяется через `Composer.Model()` — провайдер, модель и выбранный вариант; устаревшие проверки отменяются при новом переключении.
 
 ## Как проверить работоспособность
 
@@ -137,8 +137,10 @@ GUI-плагин для оболочки **OpenCode Desktop**: показыва�
 **Из npm (рекомендуется, нужен CLI OpenCode 2.6.6+):**
 
 ```sh
-opencode plugin add opencode-model-health@1.3.2
+opencode plugin add opencode-model-health@1.3.3
 ```
+
+> 1.3.3 готовится к публикации; в npm `latest` пока 1.3.2.
 
 **Из GitHub (нужен CLI OpenCode 2.6.6+):**
 
@@ -146,7 +148,7 @@ opencode plugin add opencode-model-health@1.3.2
 opencode plugin add github:sunpole/opencode-model-health
 ```
 
-Закрепить версию: `opencode plugin add github:sunpole/opencode-model-health#v1.3.2`.
+Закрепить версию: `opencode plugin add github:sunpole/opencode-model-health#v1.3.3`.
 
 **Локально (любой OpenCode Desktop 2.6.x):** склонируйте репозиторий и запустите `./scripts/install.ps1` (Windows) или `sh scripts/install.sh` (macOS/Linux). Скрипт копирует плагин в `~/.config/opencode/plugins/model-health`, откуда OpenCode Desktop подхватывает его автоматически. Удаление: `-Uninstall` / `--uninstall`.
 
@@ -156,8 +158,8 @@ opencode plugin add github:sunpole/opencode-model-health
 
 ## Статус и участие
 
-- Репозиторий публичный: [github.com/sunpole/opencode-model-health](https://github.com/sunpole/opencode-model-health), пакет опубликован в npm: [`opencode-model-health@1.3.2`](https://www.npmjs.com/package/opencode-model-health), лицензия [MIT](LICENSE).
-- Плагин подготовлен под GUI plugin contract `1.22` (OpenCode Desktop 2.6.6); в пакете есть регрессионные тесты (`npm test`, 7/7) и ручной UI-чек-лист.
+- Репозиторий публичный: [github.com/sunpole/opencode-model-health](https://github.com/sunpole/opencode-model-health), в npm опубликована версия 1.3.2 (1.3.3 готовится к публикации), лицензия [MIT](LICENSE).
+- Плагин подготовлен под GUI plugin contract `1.22` (OpenCode Desktop 2.6.6); в пакете есть регрессионные тесты (`npm test`, 16/16) и ручной UI-чек-лист.
 - Разработка велась с помощью ИИ: **DeepSeek V4.1 Flash 1214 (Max)** (`deepseek-v4.1-flash`, reasoning effort `max`) — см. [CREDITS.md](CREDITS.md).
 - Как помочь проекту и что нужно для PR — [CONTRIBUTING.md](CONTRIBUTING.md); исторический аудит версии 1.2.1 — [AUDIT.md](AUDIT.md).
 - Версии: единственный источник — `package.json`; `npm run version:sync` обновляет `gui/plugin.toml` и ссылки в README, `npm test` проверяет согласованность (подробнее — в [CONTRIBUTING.md](CONTRIBUTING.md)).

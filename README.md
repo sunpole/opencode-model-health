@@ -12,6 +12,10 @@
 - Switch only to models that are actually available; unknown prices are shown as `—`, never as `$0`.
 - Avoid false success: the selected reasoning variant and rapid switching races are verified; a malformed API response keeps the last known status.
 
+![Model Health side panel in OpenCode Desktop 2.6.6](https://raw.githubusercontent.com/sunpole/opencode-model-health/main/docs/assets/model-health-panel-dark.png)
+
+*Model Health side panel in OpenCode Desktop 2.6.6 (dark theme).*
+
 ## Quick start
 
 ### 1. Install from npm or GitHub

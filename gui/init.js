@@ -1529,7 +1529,7 @@ module.exports = plugin.defineWindow((ctx) => {
         w: "full",
         gap: 8,
         align: "center",
-        p: 8,
+        pad: 8,
         radius: 6,
         fill: "surface-1",
         border: "border-weak",
@@ -1655,7 +1655,7 @@ module.exports = plugin.defineWindow((ctx) => {
       if (state.demo && state.demoTarget) {
         const demoName = displayName(state.demoTarget.providerId, state.demoTarget.modelId);
         body.push(
-          ui.col({ w: "full", gap: 4, p: 8, radius: 8, fill: "status-warning-bg" }, [
+          ui.col({ w: "full", gap: 4, pad: 8, radius: 8, fill: "status-warning-bg" }, [
             ui.text(I18n.T("demo.banner", { model: demoName }), { size: 11, color: "status-warning", wrap: true }),
           ]),
         );
@@ -1688,7 +1688,7 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         body.push(
           ui.col(
-            { w: "full", gap: 6, p: 8, radius: 8, fill: data ? "status-warning-bg" : "status-danger-bg" },
+            { w: "full", gap: 6, pad: 8, radius: 8, fill: data ? "status-warning-bg" : "status-danger-bg" },
             bannerKids,
           ),
         );
@@ -1781,7 +1781,7 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         body.push(
           ui.col(
-            { w: "full", gap: 6, p: 10, radius: 8, fill: "surface-1", border: "border-weak", borderWidth: 1 },
+            { w: "full", gap: 6, pad: 10, radius: 8, fill: "surface-1", border: "border-weak", borderWidth: 1 },
             block,
           ),
         );
@@ -1868,7 +1868,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
       if (inSidePanel) {
         return ui.col({ w: "full", h: "full", fill: "bg-base", scrollY: true }, [
-          ui.col({ w: "full", gap: 10, p: 12 }, body),
+          ui.col({ w: "full", gap: 10, pad: 12 }, body),
         ]);
       }
 
@@ -1889,7 +1889,7 @@ module.exports = plugin.defineWindow((ctx) => {
             clip: 10,
             shadow: "floating",
           },
-          [ui.col({ w: "full", gap: 10, p: 12, maxH: 376, scrollY: true }, body)],
+          [ui.col({ w: "full", gap: 10, pad: 12, maxH: 376, scrollY: true }, body)],
         );
       }
       if (!inDialog) return bodyNode;

@@ -1,10 +1,10 @@
 # Model Health
 
-[![npm](https://img.shields.io/npm/v/opencode-model-health.svg)](https://www.npmjs.com/package/opencode-model-health) [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![tests](https://img.shields.io/badge/tests-16%2F16-brightgreen)](PUBLISHING.md) [![Telegram](https://img.shields.io/badge/Telegram-@SunPole-26A5E4?logo=telegram&logoColor=white)](https://t.me/SunPole)
+[![npm](https://img.shields.io/npm/v/opencode-model-health.svg)](https://www.npmjs.com/package/opencode-model-health) [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![tests](https://img.shields.io/badge/tests-17%2F17-brightgreen)](PUBLISHING.md) [![Telegram](https://img.shields.io/badge/Telegram-@SunPole-26A5E4?logo=telegram&logoColor=white)](https://t.me/SunPole)
 
 **An unofficial GUI plugin for the OpenCode Desktop shell** — model health, prices, and availability in a persistent side panel (GUI plugin contract `1.22`, developed against OpenCode Desktop 2.6.6). OpenCode Desktop itself is developed by the OpenCode team ([opencode.ai](https://opencode.ai)); this plugin is not affiliated with or endorsed by it.
 
-**Status:** public repository, version 1.3.3, MIT License. npm publication: 1.3.3 is the current published release (`latest`). Automated tests: 16/16 pass (`npm test`). The plugin is installed in the maintainer's OpenCode profile; live visual confirmation in OpenCode Desktop 2.6.6 is still pending.
+**Status:** public repository, version 1.3.4, MIT License. npm publication: 1.3.3 is the current published release (`latest`); 1.3.4 is prepared and pending publication. Automated tests: 17/17 pass (`npm test`). The plugin is installed in the maintainer's OpenCode profile; live visual confirmation in OpenCode Desktop 2.6.6 is still pending.
 
 ## Why use it
 
@@ -23,11 +23,11 @@
 Requires OpenCode Desktop 2.6.6+ and its bundled CLI (`opencode` 2.6.6+):
 
 ```sh
-opencode plugin add opencode-model-health@1.3.3     # from npm (current release)
+opencode plugin add opencode-model-health@1.3.4     # from npm (pending 1.3.4 publication; npm latest is 1.3.3)
 opencode plugin add github:sunpole/opencode-model-health   # or directly from GitHub
 ```
 
-Pin a GitHub release: `opencode plugin add github:sunpole/opencode-model-health#v1.3.3`.
+Pin a GitHub release: `opencode plugin add github:sunpole/opencode-model-health#v1.3.4`.
 
 OpenCode Desktop asks you to approve the plugin on first launch (it requests the `network` capability for `https://status.opencode.ai/api/status`). Manage or reload it in **Settings → Extensions → Plugins**.
 
@@ -149,10 +149,10 @@ GUI-плагин для оболочки **OpenCode Desktop**: показыва�
 **Из npm (рекомендуется, нужен CLI OpenCode 2.6.6+):**
 
 ```sh
-opencode plugin add opencode-model-health@1.3.3
+opencode plugin add opencode-model-health@1.3.4
 ```
 
-> 1.3.3 опубликована в npm и является текущим `latest`.
+> 1.3.4 готовится к публикации; в npm `latest` пока 1.3.3.
 
 **Из GitHub (нужен CLI OpenCode 2.6.6+):**
 
@@ -160,7 +160,7 @@ opencode plugin add opencode-model-health@1.3.3
 opencode plugin add github:sunpole/opencode-model-health
 ```
 
-Закрепить версию: `opencode plugin add github:sunpole/opencode-model-health#v1.3.3`.
+Закрепить версию: `opencode plugin add github:sunpole/opencode-model-health#v1.3.4`.
 
 **Локально (любой OpenCode Desktop 2.6.x):** склонируйте репозиторий и запустите `./scripts/install.ps1` (Windows) или `sh scripts/install.sh` (macOS/Linux). Скрипт копирует плагин в `~/.config/opencode/plugins/model-health`, откуда OpenCode Desktop подхватывает его автоматически. Удаление: `-Uninstall` / `--uninstall`.
 
@@ -170,8 +170,8 @@ opencode plugin add github:sunpole/opencode-model-health
 
 ## Статус и участие
 
-- Репозиторий публичный: [github.com/sunpole/opencode-model-health](https://github.com/sunpole/opencode-model-health), в npm опубликована версия 1.3.3 (текущий `latest`), лицензия [MIT](LICENSE).
-- Плагин подготовлен под GUI plugin contract `1.22` (OpenCode Desktop 2.6.6); в пакете есть регрессионные тесты (`npm test`, 16/16) и ручной UI-чек-лист.
+- Репозиторий публичный: [github.com/sunpole/opencode-model-health](https://github.com/sunpole/opencode-model-health), в npm опубликована версия 1.3.3 (текущий `latest`); 1.3.4 готовится к публикации, лицензия [MIT](LICENSE).
+- Плагин подготовлен под GUI plugin contract `1.22` (OpenCode Desktop 2.6.6); в пакете есть регрессионные тесты (`npm test`, 17/17) и ручной UI-чек-лист.
 - Разработка велась с помощью ИИ: **DeepSeek V4.1 Flash 1214 (Max)** (`deepseek-v4.1-flash`, reasoning effort `max`) — см. [CREDITS.md](CREDITS.md).
 - Как помочь проекту и что нужно для PR — [CONTRIBUTING.md](CONTRIBUTING.md); исторический аудит версии 1.2.1 — [AUDIT.md](AUDIT.md).
 - Версии: единственный источник — `package.json`; `npm run version:sync` обновляет `gui/plugin.toml` и ссылки в README, `npm test` проверяет согласованность (подробнее — в [CONTRIBUTING.md](CONTRIBUTING.md)).

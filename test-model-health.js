@@ -1,4 +1,5 @@
 const assert = require("assert");
+const fs = require("fs");
 const Module = require("module");
 const path = require("path");
 
@@ -689,6 +690,16 @@ async function run() {
     assert.equal(inst.calls.notify.length, beforeNotify, "disposed plugin must not process a late response");
     assert.equal(inst.calls.tasks.length, 0, "no async errors after dispose");
     console.log("PASS 16 late status response after dispose is ignored");
+  }
+
+  // 17. GUI padding uses the documented `pad` prop, never the ignored `p` prop.
+  {
+    const gui = fs.readFileSync(SOURCE, "utf8");
+    assert.equal(/(?:^|[{,\s])p\s*:\s*\d/.test(gui), false, "gui/init.js must use `pad`, not the unknown `p` prop");
+    assert.ok(gui.includes("pad: 8"), "padding 8 should be present");
+    assert.ok(gui.includes("pad: 10"), "padding 10 should be present");
+    assert.ok(gui.includes("pad: 12"), "padding 12 should be present");
+    console.log("PASS 17 GUI padding uses pad instead of unknown p prop");
   }
 
   console.log("ALL MODEL HEALTH TESTS PASSED");

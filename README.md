@@ -1,14 +1,15 @@
 # Model Health
 
-[![npm](https://img.shields.io/npm/v/opencode-model-health.svg)](https://www.npmjs.com/package/opencode-model-health) [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![tests](https://img.shields.io/badge/tests-17%2F17-brightgreen)](PUBLISHING.md) [![Telegram](https://img.shields.io/badge/Telegram-@SunPole-26A5E4?logo=telegram&logoColor=white)](https://t.me/SunPole)
+[![npm](https://img.shields.io/npm/v/opencode-model-health.svg)](https://www.npmjs.com/package/opencode-model-health) [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![tests](https://img.shields.io/badge/tests-21%2F21-brightgreen)](PUBLISHING.md) [![Telegram](https://img.shields.io/badge/Telegram-@SunPole-26A5E4?logo=telegram&logoColor=white)](https://t.me/SunPole)
 
 **An unofficial GUI plugin for the OpenCode Desktop shell** — model health, prices, and availability in a persistent side panel (GUI plugin contract `1.22`, developed against OpenCode Desktop 2.6.6). OpenCode Desktop itself is developed by the OpenCode team ([opencode.ai](https://opencode.ai)); this plugin is not affiliated with or endorsed by it.
 
-**Status:** public repository, version 1.3.4, MIT License. npm publication: 1.3.4 is the current published release (`latest`, published 2026-12-24; 12 files, shasum `e2f489191862048598a3d77af185eba09e1f3dfd`). Automated tests: 17/17 pass (`npm test`). The plugin is installed in the maintainer's OpenCode profile; live visual confirmation in OpenCode Desktop 2.6.6 is still pending.
+**Status:** public repository, version 1.3.5, MIT License. npm publication: 1.3.5 is the current release (`latest`, 2026-12-25). Automated tests: 21/21 pass (`npm test`). The plugin is installed in the maintainer's OpenCode profile; live visual confirmation in OpenCode Desktop 2.6.6+ is still pending.
 
 ## Why use it
 
 - See the live health, prices and availability of OpenCode models in a persistent side panel.
+- Works with any connected provider: OpenCode Go and OpenCode use the live `status.opencode.ai` feed; CommandCode, OpenAI, Google and others show their active catalog models, prices and in-provider switching.
 - Switch only to models that are actually available; unknown prices are shown as `—`, never as `$0`.
 - Avoid false success: the selected reasoning variant and rapid switching races are verified; a malformed API response keeps the last known status.
 
@@ -23,11 +24,11 @@
 Requires OpenCode Desktop 2.6.6+ and its bundled CLI (`opencode` 2.6.6+):
 
 ```sh
-opencode plugin add opencode-model-health@1.3.4     # from npm (latest 1.3.4)
+opencode plugin add opencode-model-health@1.3.5     # from npm (latest 1.3.5)
 opencode plugin add github:sunpole/opencode-model-health   # or directly from GitHub
 ```
 
-Pin a GitHub release: `opencode plugin add github:sunpole/opencode-model-health#v1.3.4`.
+Pin a GitHub release: `opencode plugin add github:sunpole/opencode-model-health#v1.3.5`.
 
 OpenCode Desktop asks you to approve the plugin on first launch (it requests the `network` capability for `https://status.opencode.ai/api/status`). Manage or reload it in **Settings → Extensions → Plugins**.
 
@@ -76,13 +77,15 @@ GUI-плагин для оболочки **OpenCode Desktop**: показыва�
   - красная точка `DeepSeek 1214 · сбой` + кнопка `→ GLM-5.3-Flash` — модель деградировала, рядом сразу кнопка переключения на лучшую живую замену;
   - жёлтая точка `проверка` — OpenCode проверяет состояние модели;
   - серая точка без статуса — OpenCode не публикует статус этой модели (общий статус плана — в подсказке);
-  - при `compact`-режиме заголовка остаётся только короткий статус (`OK` / `сбой`).
+  - зелёная точка `в каталоге` — провайдер подключён (CommandCode, OpenAI, Google и другие), модель есть в активном каталоге OpenCode, публичного статуса у провайдера нет;
+  - при `compact`-режиме заголовка остаётся только короткий статус (`OK` / `сбой` / `в каталоге`).
 - **Содержимое панели** (клик по индикатору, команда `/modelstatus` или вкладка в боковой области; поповер и диалог — резервный вариант, если боковая панель недоступна):
   - статус плана (OpenCode Go / Pay-as-you-go / Бесплатные модели) и время обновления;
   - текущая модель, причина сбоя и скорость (`≈2.0 с до первого токена · 166 tok/s`);
   - при сбое — блок «Чем заменить» с 3 рекомендациями и кнопками «Переключить»;
   - список отслеживаемых моделей OpenCode со статусами, скоростью и кнопками переключения;
   - раскрывающийся список включённых моделей Go из текущего серверного каталога; для моделей без публичного статуса доступность не гарантируется;
+  - у провайдеров без публичного статуса (CommandCode, OpenAI, Google и других) — шапка `Провайдер · в каталоге`, цена текущей модели и раскрываемый список остальных моделей провайдера из активного каталога с кнопками переключения;
   - кнопки «Обновить», «Открыть status.opencode.ai» и примечание, что переключение действует только в текущем чате.
 - **Разница цен у каждой модели**: строка `запрос ±N% · ответ ±N% · кеш ±N%` относительно текущей модели (цена за 1M токенов, кеш — чтение из кэша). Дороже — красным, дешевле — зелёным, та же цена — приглушённым `0%`. В карточке текущей модели — её абсолютные цены и легенда. Цены берутся из каталога сервера `/api/model` (`cost[0].input`, `cost[0].output`, `cost[0].cache.read`). Неизвестные или некорректные значения показываются как `—` и не приравниваются к бесплатным (`$0`).
 - **Уведомления**: при переходе текущей модели в сбой — тост с кнопками «→ <модель>» и «Подробнее» + системное уведомление (один раз на непрерывный сбой каждой модели). При восстановлении — тост «снова работает».
@@ -149,10 +152,10 @@ GUI-плагин для оболочки **OpenCode Desktop**: показыва�
 **Из npm (рекомендуется, нужен CLI OpenCode 2.6.6+):**
 
 ```sh
-opencode plugin add opencode-model-health@1.3.4
+opencode plugin add opencode-model-health@1.3.5
 ```
 
-> 1.3.4 опубликована в npm (`latest`, 24.12.2026).
+> 1.3.5 опубликована в npm (`latest`, 25.12.2026). 1.3.4 — предыдущий релиз.
 
 **Из GitHub (нужен CLI OpenCode 2.6.6+):**
 
@@ -160,7 +163,7 @@ opencode plugin add opencode-model-health@1.3.4
 opencode plugin add github:sunpole/opencode-model-health
 ```
 
-Закрепить версию: `opencode plugin add github:sunpole/opencode-model-health#v1.3.4`.
+Закрепить версию: `opencode plugin add github:sunpole/opencode-model-health#v1.3.5`.
 
 **Локально (любой OpenCode Desktop 2.6.x):** склонируйте репозиторий и запустите `./scripts/install.ps1` (Windows) или `sh scripts/install.sh` (macOS/Linux). Скрипт копирует плагин в `~/.config/opencode/plugins/model-health`, откуда OpenCode Desktop подхватывает его автоматически. Удаление: `-Uninstall` / `--uninstall`.
 
@@ -170,8 +173,8 @@ opencode plugin add github:sunpole/opencode-model-health
 
 ## Статус и участие
 
-- Репозиторий публичный: [github.com/sunpole/opencode-model-health](https://github.com/sunpole/opencode-model-health), в npm опубликована версия 1.3.4 (текущий `latest`, 24.12.2026), лицензия [MIT](LICENSE).
-- Плагин подготовлен под GUI plugin contract `1.22` (OpenCode Desktop 2.6.6); в пакете есть регрессионные тесты (`npm test`, 17/17) и ручной UI-чек-лист.
+- Репозиторий публичный: [github.com/sunpole/opencode-model-health](https://github.com/sunpole/opencode-model-health), в npm опубликована версия 1.3.5 (текущий `latest`, 25.12.2026), лицензия [MIT](LICENSE).
+- Плагин подготовлен под GUI plugin contract `1.22` (OpenCode Desktop 2.6.6+); в пакете есть регрессионные тесты (`npm test`, 21/21) и ручной UI-чек-лист.
 - Разработка велась с помощью ИИ: **DeepSeek V4.1 Flash 1214 (Max)** (`deepseek-v4.1-flash`, reasoning effort `max`) — см. [CREDITS.md](CREDITS.md).
 - Как помочь проекту и что нужно для PR — [CONTRIBUTING.md](CONTRIBUTING.md); исторический аудит версии 1.2.1 — [AUDIT.md](AUDIT.md).
 - Версии: единственный источник — `package.json`; `npm run version:sync` обновляет `gui/plugin.toml` и ссылки в README, `npm test` проверяет согласованность (подробнее — в [CONTRIBUTING.md](CONTRIBUTING.md)).

@@ -50,6 +50,18 @@ function model(providerID, modelID, name, variants = []) {
   };
 }
 
+function liveModel(providerID, id, modelID, name, variants = [], cost = [{ input: 0.15, output: 0.6, cache: { read: 0.003 } }], extra = {}) {
+  return Object.assign({
+    providerID,
+    id,
+    modelID,
+    name,
+    enabled: true,
+    cost,
+    variants: variants.map((variantId) => ({ id: variantId })),
+  }, extra);
+}
+
 function status({ updatedAt = nowBase, degraded = false, poison = false } = {}) {
   const breakdown = [
     { id: "deepseek-v4.1-flash", status: degraded ? "degraded" : "operational", reason: degraded ? "upstream" : "none", speed: { ttft: 1500, tps: 120 } },
@@ -700,6 +712,127 @@ async function run() {
     assert.ok(gui.includes("pad: 10"), "padding 10 should be present");
     assert.ok(gui.includes("pad: 12"), "padding 12 should be present");
     console.log("PASS 17 GUI padding uses pad instead of unknown p prop");
+  }
+
+  // 18. CommandCode and other providers are shown from the active catalog even without a public status feed.
+  {
+    const inst = createInstance({
+      status: status(),
+      catalog: catalog([
+        liveModel("commandcode", "deepseek-v4.1-flash", "deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash 1214", ["off", "high"], [
+          { input: 0.07, output: 0.281, cache: { read: 0.003 } },
+        ]),
+        liveModel("commandcode", "claude-opus-5-6", "claude-opus-5-6", "Claude Opus 5.6", ["high", "max"], [
+          { input: 0.5, output: 2, cache: { read: 0.05 } },
+        ]),
+        liveModel("commandcode", "hy4.1-flash", "tencent/hy4.1-flash", "Tencent Hy4.1 Flash", ["high"]),
+      ]),
+      currentModel: { providerId: "commandcode", modelId: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash 1214", variant: "high" },
+    });
+    await inst.wait();
+    const chipTexts = textValues(inst.chip().render(inst.view, { sessionId: "session-test", compact: false }));
+    assert(chipTexts.some((value) => value.includes("DeepSeek V4.1 Flash 1214")), "chip must render for CommandCode: " + JSON.stringify(chipTexts));
+    assert(chipTexts.includes("в каталоге"), "CommandCode chip should show catalog availability: " + JSON.stringify(chipTexts));
+
+    let tree = inst.panel().render(inst.view, { sessionId: "session-test", active: true, placement: "side" });
+    let texts = textValues(tree);
+    assert(texts.some((value) => value.includes("CommandCode · в каталоге")), "panel header must show provider catalog state: " + JSON.stringify(texts));
+    assert(texts.some((value) => value.includes("запрос $0.07") && value.includes("ответ")), "CommandCode price must come from catalog id: " + JSON.stringify(texts));
+    assert(!texts.some((value) => value.includes("нет публичного статуса")), "catalog provider must not be treated as no service");
+
+    const toggle = rowByKey(tree, "model-health:provider-models-toggle");
+    assert(toggle, "provider models toggle should be present");
+    toggle.args[0].onPress();
+    tree = inst.panel().render(inst.view, { sessionId: "session-test", active: true, placement: "side" });
+    texts = textValues(tree);
+    assert(texts.includes("Claude Opus 5.6"), "other CommandCode model should be listed: " + JSON.stringify(texts));
+    const switchButton = buttonByKey(tree, "mh-sw-commandcode-claude-opus-5-6");
+    assert(switchButton, "CommandCode switch button should use catalog id");
+    switchButton.args[0].onPress();
+    await inst.wait();
+    assert.deepEqual(
+      { providerId: inst.calls.setModel[0].providerId, modelId: inst.calls.setModel[0].modelId, variant: inst.calls.setModel[0].variant },
+      { providerId: "commandcode", modelId: "claude-opus-5-6", variant: "high" },
+    );
+    inst.dispose();
+    console.log("PASS 18 CommandCode catalog chip/panel/prices/switch");
+  }
+
+  // 19. OpenAI duplicate modelID entries remain distinct through catalog id.
+  {
+    const inst = createInstance({
+      status: status(),
+      catalog: catalog([
+        liveModel("openai", "gpt-6.3-astra", "gpt-6.3-astra", "GPT-6.3 Astra", ["high"], []),
+        liveModel("openai", "gpt-6.3-astra-fast", "gpt-6.3-astra", "GPT-6.3 Astra Fast", ["high"], []),
+      ]),
+      currentModel: { providerId: "openai", modelId: "gpt-6.3-astra", name: "GPT-6.3 Astra", variant: "high" },
+    });
+    await inst.wait();
+    let tree = inst.panel().render(inst.view, { sessionId: "session-test", active: true, placement: "side" });
+    const toggle = rowByKey(tree, "model-health:provider-models-toggle");
+    assert(toggle, "OpenAI provider models toggle should be present");
+    toggle.args[0].onPress();
+    tree = inst.panel().render(inst.view, { sessionId: "session-test", active: true, placement: "side" });
+    const texts = textValues(tree);
+    assert(texts.includes("GPT-6.3 Astra Fast"), "duplicate modelID must not hide the fast OpenAI model: " + JSON.stringify(texts));
+    const switchButton = buttonByKey(tree, "mh-sw-openai-gpt-6.3-astra-fast");
+    assert(switchButton, "OpenAI fast model switch should use unique id");
+    switchButton.args[0].onPress();
+    await inst.wait();
+    assert.equal(inst.calls.setModel[0].modelId, "gpt-6.3-astra-fast");
+    assert.equal(inst.calls.setModel[0].variant, "high");
+    inst.dispose();
+    console.log("PASS 19 OpenAI model catalog uses id, not duplicate modelID");
+  }
+
+  // 20. Any other connected provider works from the catalog even when the public status feed is down.
+  {
+    const inst = createInstance({
+      status: status(),
+      catalog: catalog([liveModel("custom-provider", "custom-model", "vendor/custom-model", "Custom Model")]),
+      currentModel: { providerId: "custom-provider", modelId: "custom-model", name: "Custom Model", variant: "" },
+    });
+    inst.services.Http.FetchAsync = async () => ({ ok: false, status: 503, error: "status feed unavailable", json: null, text: "" });
+    await inst.wait();
+    const chipTexts = textValues(inst.chip().render(inst.view, { sessionId: "session-test", compact: false }));
+    assert(chipTexts.some((value) => value.includes("Custom Model")), "generic provider chip must render: " + JSON.stringify(chipTexts));
+    assert(chipTexts.includes("в каталоге"), "generic provider chip should show catalog state: " + JSON.stringify(chipTexts));
+    const panelTexts = textValues(inst.panel().render(inst.view, { sessionId: "session-test", active: true, placement: "side" }));
+    assert(panelTexts.some((value) => value.includes("Custom Provider · в каталоге")), "generic provider header should render: " + JSON.stringify(panelTexts));
+    assert(!panelTexts.some((value) => value.includes("Не удалось получить статус")), "catalog-only panel must ignore public status feed errors");
+    inst.dispose();
+    console.log("PASS 20 arbitrary provider works even when the status feed fails");
+  }
+
+  // 21. Host Models.List fallback keeps catalog providers usable when /api/model fails.
+  {
+    const inst = createInstance({
+      status: status(),
+      catalog: catalog([]),
+      currentModel: { providerId: "localhost", modelId: "local-1", name: "Local One", variant: "" },
+    });
+    inst.services.Server.RequestAsync = async () => ({ ok: false, error: "catalog endpoint unavailable" });
+    inst.services.Models.List = () => [
+      { providerId: "localhost", modelId: "local-1", name: "Local One", providerName: "Localhost", free: true, paid: false },
+      { providerId: "localhost", modelId: "local-2", name: "Local Two", providerName: "Localhost", free: true, paid: false },
+    ];
+    await inst.wait();
+    const chipTexts = textValues(inst.chip().render(inst.view, { sessionId: "session-test", compact: false }));
+    assert(chipTexts.some((value) => value.includes("Local One")) && chipTexts.includes("в каталоге"), "host catalog fallback must render the chip: " + JSON.stringify(chipTexts));
+    let tree = inst.panel().render(inst.view, { sessionId: "session-test", active: true, placement: "side" });
+    const toggle = rowByKey(tree, "model-health:provider-models-toggle");
+    assert(toggle, "fallback catalog should list provider models");
+    toggle.args[0].onPress();
+    tree = inst.panel().render(inst.view, { sessionId: "session-test", active: true, placement: "side" });
+    assert(textValues(tree).includes("Local Two"), "host catalog fallback should include Local Two");
+    const switchButton = buttonByKey(tree, "mh-sw-localhost-local-2");
+    assert(switchButton, "host catalog fallback should allow switching");
+    switchButton.args[0].onPress();
+    await inst.wait();
+    assert.deepEqual({ providerId: inst.calls.setModel[0].providerId, modelId: inst.calls.setModel[0].modelId }, { providerId: "localhost", modelId: "local-2" });
+    inst.dispose();
+    console.log("PASS 21 host Models.List fallback works when /api/model fails");
   }
 
   console.log("ALL MODEL HEALTH TESTS PASSED");

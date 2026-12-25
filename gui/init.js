@@ -16,6 +16,12 @@ const POPOVER_ID = "panel";
 const DIALOG_ID = "details";
 const SIDE_PANEL_ID = "status";
 const SIDE_PANEL_WIDTH = 460;
+const CATALOG_SERVICE_PREFIX = "provider:";
+const PROVIDER_LABELS = {
+  commandcode: "CommandCode",
+  openai: "OpenAI",
+  google: "Google",
+};
 
 // Display order for the "other Go models" list.
 const GO_ORDER = [
@@ -96,6 +102,7 @@ module.exports = plugin.defineWindow((ctx) => {
     loading: false,
     fetchedOnce: false,
     updatedAt: 0,
+    catalogAt: 0,
     models: [],
     showAll: false,
     demo: false,
@@ -122,6 +129,28 @@ module.exports = plugin.defineWindow((ctx) => {
 
   function triggerChange() {
     if (!disposed) changed.Fire();
+  }
+
+  function isCatalogService(service) {
+    return typeof service === "string" && service.indexOf(CATALOG_SERVICE_PREFIX) === 0;
+  }
+
+  function catalogProviderId(service) {
+    return isCatalogService(service) ? service.slice(CATALOG_SERVICE_PREFIX.length) : "";
+  }
+
+  function providerNameFor(providerId, modelId) {
+    const e = findCatalog(providerId, modelId);
+    if (e && e.providerName) return e.providerName;
+    try {
+      const info = Models.Get(providerId, modelId);
+      if (info && typeof info.providerName === "string" && info.providerName) return info.providerName;
+    } catch {
+      // provider name is optional
+    }
+    if (PROVIDER_LABELS[providerId]) return PROVIDER_LABELS[providerId];
+    if (!providerId) return I18n.T("plan.other");
+    return String(providerId).replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
   function isDown(stateName) {
@@ -158,6 +187,8 @@ module.exports = plugin.defineWindow((ctx) => {
         return { dot: "status-danger", ink: "status-danger", word: I18n.T("status.degraded"), short: I18n.T("status.shortDown") };
       case "outage":
         return { dot: "status-danger", ink: "status-danger", word: I18n.T("status.outage"), short: I18n.T("status.shortDown") };
+      case "catalog":
+        return { dot: "status-success", ink: "text-chrome", word: I18n.T("status.catalog"), short: I18n.T("status.catalog.short") };
       case "unknown":
         return { dot: "status-warning", ink: "text-muted", word: I18n.T("status.unknown"), short: I18n.T("status.unknown") };
       case "loading":
@@ -168,7 +199,7 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   function badgeTone(stateName) {
-    if (stateName === "operational") return "success";
+    if (stateName === "operational" || stateName === "catalog") return "success";
     if (stateName === "degraded" || stateName === "outage") return "danger";
     if (stateName === "unknown") return "warning";
     return "neutral";
@@ -255,11 +286,28 @@ module.exports = plugin.defineWindow((ctx) => {
     return null;
   }
 
+  function catalogHealth(providerId, modelId) {
+    const e = findCatalog(providerId, modelId);
+    if (e) {
+      if (e.enabled === false) return { state: "outage", reason: "availability", tracked: true, ttft: null, tps: null };
+      return { state: "catalog", reason: "none", tracked: true, ttft: null, tps: null };
+    }
+    try {
+      const info = Models.Get(providerId, modelId);
+      const known = info && ((typeof info.modelName === "string" && info.modelName) || (typeof info.providerName === "string" && info.providerName));
+      if (known) return { state: "catalog", reason: "none", tracked: true, ttft: null, tps: null };
+    } catch {
+      // catalog may be unavailable
+    }
+    if (state.models.length === 0 && catalogPromise) {
+      return { state: "loading", reason: "", tracked: false, ttft: null, tps: null };
+    }
+    return { state: "nodata", reason: "", tracked: false, ttft: null, tps: null };
+  }
+
   function modelHealth(data, service, modelId) {
-    if (!data || !service) return { state: "nodata", reason: "", tracked: false, ttft: null, tps: null };
-    const comp = data.components[service];
-    if (!comp) return { state: "nodata", reason: "", tracked: false, ttft: null, tps: null };
-    const entry = comp.breakdown[modelId] || null;
+    const comp = data && data.components ? data.components[service] : null;
+    const entry = comp && comp.breakdown ? comp.breakdown[modelId] : null;
     const inc = activeIncident(data, service, modelId);
     if (entry) {
       let st = entry.status || "unknown";
@@ -271,6 +319,8 @@ module.exports = plugin.defineWindow((ctx) => {
       return { state: st, reason: rs, tracked: true, ttft: entry.ttft, tps: entry.tps };
     }
     if (inc) return { state: inc.status || "degraded", reason: inc.reason || "", tracked: false, ttft: null, tps: null };
+    if (isCatalogService(service)) return catalogHealth(catalogProviderId(service), modelId);
+    if (!data || !comp) return { state: "nodata", reason: "", tracked: false, ttft: null, tps: null };
     return { state: "unknown", reason: "", tracked: false, ttft: null, tps: null };
   }
 
@@ -288,16 +338,19 @@ module.exports = plugin.defineWindow((ctx) => {
 
   function serviceFor(providerId, modelId, data) {
     if (providerId === "opencode-go") return "go";
-    if (providerId !== "opencode") return null;
-    const comps = data && data.components;
-    if (comps) {
-      if (comps.free && comps.free.breakdown[modelId]) return "free";
-      if (comps.payg && comps.payg.breakdown[modelId]) return "payg";
+    if (providerId === "opencode") {
+      const comps = data && data.components;
+      if (comps) {
+        if (comps.free && comps.free.breakdown[modelId]) return "free";
+        if (comps.payg && comps.payg.breakdown[modelId]) return "payg";
+      }
+      const e = findCatalog("opencode", modelId);
+      if (e) return e.paid ? "payg" : "free";
+      if (typeof modelId === "string" && /-free$/.test(modelId)) return "free";
+      return "free";
     }
-    const e = findCatalog("opencode", modelId);
-    if (e) return e.paid ? "payg" : "free";
-    if (typeof modelId === "string" && /-free$/.test(modelId)) return "free";
-    return "free";
+    if (typeof providerId === "string" && providerId) return CATALOG_SERVICE_PREFIX + providerId;
+    return null;
   }
 
   function displayName(providerId, modelId, fallback) {
@@ -640,6 +693,33 @@ module.exports = plugin.defineWindow((ctx) => {
     return dir ? "/api/model?location%5Bdirectory%5D=" + Server.EncodeUri(dir) : "/api/model";
   }
 
+  function hostCatalogFallback() {
+    try {
+      if (!Models || typeof Models.List !== "function") return null;
+      const rows = Models.List();
+      if (!Array.isArray(rows)) return null;
+      const out = [];
+      for (const m of rows) {
+        if (!m || typeof m.providerId !== "string" || typeof m.modelId !== "string") continue;
+        out.push({
+          providerId: m.providerId,
+          modelId: m.modelId,
+          name: typeof m.name === "string" && m.name ? m.name : m.modelId,
+          providerName: typeof m.providerName === "string" ? m.providerName : "",
+          paid: typeof m.paid === "boolean" ? m.paid : m.free === true ? false : null,
+          price: null,
+          enabled: true,
+          variants: [],
+          defaultVariant: "",
+          family: "",
+        });
+      }
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
   function loadCatalog() {
     if (disposed || !Server.IsLive()) return Promise.resolve();
     if (catalogPromise) return catalogPromise;
@@ -651,7 +731,9 @@ module.exports = plugin.defineWindow((ctx) => {
           if (res && res.ok && res.json && Array.isArray(res.json.data)) {
             list = [];
             for (const m of res.json.data) {
-              if (!m || typeof m.providerID !== "string" || typeof m.modelID !== "string") continue;
+              if (!m || typeof m.providerID !== "string") continue;
+              const modelId = typeof m.id === "string" && m.id ? m.id : typeof m.modelID === "string" ? m.modelID : "";
+              if (!modelId) continue;
               const cost = Array.isArray(m.cost) && m.cost[0] ? m.cost[0] : null;
               const price = parsePrice(cost);
               const paid = pricePaid(price);
@@ -661,21 +743,25 @@ module.exports = plugin.defineWindow((ctx) => {
               const dv = m.experimental && typeof m.experimental.defaultVariant === "string" ? m.experimental.defaultVariant : "";
               list.push({
                 providerId: m.providerID,
-                modelId: m.modelID,
-                name: typeof m.name === "string" && m.name ? m.name : m.modelID,
+                modelId,
+                name: typeof m.name === "string" && m.name ? m.name : modelId,
+                providerName: typeof m.providerName === "string" ? m.providerName : "",
                 paid,
                 price,
                 enabled: m.enabled !== false,
                 variants,
                 defaultVariant: dv,
+                family: typeof m.family === "string" ? m.family : "",
               });
             }
           }
         } catch {
-          // Catalog is optional; model IDs remain usable as display fallbacks.
+          // fall back to the host catalog below
         }
+        if (list === null) list = hostCatalogFallback();
         if (!disposed && list !== null) {
           state.models = list;
+          state.catalogAt = now();
           triggerChange();
         }
         catalogPromise = null;
@@ -710,38 +796,81 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   function recommendations(cur, limit) {
-    if (!cur || !cur.model || cur.service !== "go") return [];
+    if (!cur || !cur.model || !cur.service || !(limit > 0)) return [];
     const curId = cur.model.modelId;
-    const preferred = PEERS[curId] || DEFAULT_PEERS;
-    const ordered = [];
-    const seen = new Set();
-    const add = (id) => {
-      if (!id || id === curId || seen.has(id)) return;
-      if (!catalogHas("opencode-go", id)) return;
-      seen.add(id);
-      ordered.push(id);
-    };
-    for (const id of preferred) add(id);
-    for (const id of DEFAULT_PEERS) add(id);
-    for (const id of GO_ORDER) add(id);
-    for (const e of state.models) {
-      if (e.providerId === "opencode-go" && e.enabled !== false) add(e.modelId);
+    const curProvider = cur.model.providerId;
+    const data = viewData();
+    const out = [];
+
+    if (cur.service === "go") {
+      const preferred = PEERS[curId] || DEFAULT_PEERS;
+      const ordered = [];
+      const seen = new Set();
+      const add = (id) => {
+        if (!id || id === curId || seen.has(id)) return;
+        if (!catalogHas("opencode-go", id)) return;
+        seen.add(id);
+        ordered.push(id);
+      };
+      for (const id of preferred) add(id);
+      for (const id of DEFAULT_PEERS) add(id);
+      for (const id of GO_ORDER) add(id);
+      for (const e of state.models) {
+        if (e.providerId === "opencode-go" && e.enabled !== false) add(e.modelId);
+      }
+
+      const wide = planWideOutage(data, "go");
+      for (const id of ordered) {
+        const h = modelHealth(data, "go", id);
+        if (isDown(h.state)) continue;
+        // An untracked model cannot be verified while the whole plan is degraded.
+        if (wide && !(h.state === "operational")) continue;
+        const note = h.state === "operational" ? "" : I18n.T("note.untracked");
+        out.push({
+          providerId: "opencode-go",
+          modelId: id,
+          name: displayName("opencode-go", id),
+          short: shortNameFor({ providerId: "opencode-go", modelId: id }),
+          health: h,
+          note,
+        });
+        if (out.length >= limit) break;
+      }
+      return out;
     }
 
-    const data = viewData();
-    const wide = planWideOutage(data, "go");
-    const out = [];
-    for (const id of ordered) {
-      const h = modelHealth(data, "go", id);
+    const catalogOnly = isCatalogService(cur.service);
+    const curEntry = findCatalog(curProvider, curId);
+    const curFamily = curEntry && curEntry.family ? curEntry.family : "";
+    const seen = new Set([curId]);
+    const candidates = [];
+    for (const e of state.models) {
+      if (!e || e.providerId !== curProvider || e.enabled === false) continue;
+      if (seen.has(e.modelId)) continue;
+      seen.add(e.modelId);
+      candidates.push(e);
+    }
+    if (curFamily) {
+      const same = candidates.filter((e) => e.family === curFamily);
+      const rest = candidates.filter((e) => e.family !== curFamily);
+      candidates.length = 0;
+      for (const e of same) candidates.push(e);
+      for (const e of rest) candidates.push(e);
+    }
+    for (const e of candidates) {
+      const svc = serviceFor(curProvider, e.modelId, data);
+      if (!svc) continue;
+      if (!catalogOnly && svc !== cur.service) continue;
+      const h = modelHealth(data, svc, e.modelId);
       if (isDown(h.state)) continue;
-      // An untracked model cannot be verified while the whole plan is degraded.
-      if (wide && !(h.state === "operational")) continue;
-      const note = h.state === "operational" ? "" : I18n.T("note.untracked");
+      if (!catalogOnly && !isCatalogService(svc) && planWideOutage(data, svc) && h.state !== "operational") continue;
+      const stateName = h.state || "nodata";
+      const note = stateName === "operational" ? "" : I18n.T(catalogOnly ? "note.catalog" : "note.untracked");
       out.push({
-        providerId: "opencode-go",
-        modelId: id,
-        name: displayName("opencode-go", id),
-        short: shortNameFor({ providerId: "opencode-go", modelId: id }),
+        providerId: curProvider,
+        modelId: e.modelId,
+        name: displayName(curProvider, e.modelId, e.name),
+        short: shortNameFor({ providerId: curProvider, modelId: e.modelId, name: e.name }),
         health: h,
         note,
       });
@@ -762,6 +891,18 @@ module.exports = plugin.defineWindow((ctx) => {
     for (const e of state.models) {
       if (e.providerId !== "opencode-go" || e.enabled === false) continue;
       if (tracked[e.modelId] || seen.has(e.modelId)) continue;
+      seen.add(e.modelId);
+      out.push(e.modelId);
+    }
+    return out;
+  }
+
+  function providerModels(providerId, currentId) {
+    const out = [];
+    const seen = new Set();
+    for (const e of state.models) {
+      if (!e || e.providerId !== providerId || e.enabled === false) continue;
+      if (e.modelId === currentId || seen.has(e.modelId)) continue;
       seen.add(e.modelId);
       out.push(e.modelId);
     }
@@ -977,7 +1118,7 @@ module.exports = plugin.defineWindow((ctx) => {
     if (tracked[keyBase]) {
       delete tracked[keyBase];
       writeAlertedMap(tracked);
-      if (cur.health.state === "operational") {
+      if (cur.health.state === "operational" || cur.health.state === "catalog") {
         try {
           Toast.Show({
             title: I18n.T("alert.recoveredTitle", { model: name }),
@@ -1282,10 +1423,26 @@ module.exports = plugin.defineWindow((ctx) => {
     return I18n.T("speed.tpsShort", { tps: p.rate });
   }
 
+  function refreshAll() {
+    loadCatalog();
+    fetchStatus(true);
+  }
+
   function healthDetail(cur, h) {
+    if (!cur.service) return I18n.T("panel.noService", { provider: cur.model.providerId });
+    if (isCatalogService(cur.service)) {
+      const provider = providerNameFor(cur.model.providerId, cur.model.modelId);
+      if (isDown(h.state)) {
+        const r = reasonText(h.reason) || I18n.T("reason.unknown");
+        const speed = speedShort(h);
+        return I18n.T("panel.reason", { reason: r }) + (speed ? " · " + speed : "");
+      }
+      if (h.state === "catalog") return I18n.T("panel.catalogDetail", { provider });
+      if (h.state === "loading") return I18n.T("status.loading");
+      return I18n.T("panel.catalogMissing", { provider });
+    }
     const data = viewData();
     if (!data) return "";
-    if (!cur.service) return I18n.T("panel.noService", { provider: cur.model.providerId });
     if (isDown(h.state)) {
       const r = reasonText(h.reason) || I18n.T("reason.unknown");
       const speed = speedShort(h);
@@ -1328,8 +1485,9 @@ module.exports = plugin.defineWindow((ctx) => {
     const modelShort = shortNameFor(cur.model);
     const fullName = displayName(cur.model.providerId, cur.model.modelId, cur.model.name);
     const base = { modelShort, ink: "text-chrome", wordInk: "text-muted", strong: false, peer: null };
+    const catalogOnly = !!(cur.service && isCatalogService(cur.service));
 
-    if (!data) {
+    if (!data && !catalogOnly) {
       if (state.loading || !state.fetchedOnce) {
         return {
           dot: "text-faint",
@@ -1360,6 +1518,58 @@ module.exports = plugin.defineWindow((ctx) => {
 
     if (!cur.service || !cur.health) return null;
     const h = cur.health;
+
+    if (catalogOnly) {
+      const provider = providerNameFor(cur.model.providerId, cur.model.modelId);
+      if (h.state === "catalog") {
+        const word = I18n.T("status.catalog.short");
+        return Object.assign({}, base, {
+          dot: "status-success",
+          word,
+          compactWord: word,
+          tip: I18n.T("chip.tipCatalog", { model: fullName, provider }) + demoSuffix,
+          label: I18n.T("chip.label", { model: fullName, status: word }),
+        });
+      }
+      if (h.state === "loading") {
+        return {
+          dot: "text-faint",
+          modelShort,
+          word: I18n.T("chip.loading"),
+          compactWord: I18n.T("chip.loading"),
+          ink: "text-muted",
+          wordInk: "text-muted",
+          strong: false,
+          peer: null,
+          tip: I18n.T("chip.tipLoading"),
+          label: I18n.T("panel.title"),
+        };
+      }
+      if (isDown(h.state)) {
+        const peer = recommendations(cur, 1)[0] || null;
+        const reason = reasonText(h.reason) || I18n.T("reason.unknown");
+        const word = I18n.T("status.shortDown");
+        return Object.assign({}, base, {
+          dot: "status-danger",
+          word,
+          compactWord: word,
+          wordInk: "status-danger",
+          strong: true,
+          peer,
+          tip: I18n.T("chip.tipDown", { model: fullName, reason }) + demoSuffix,
+          label: I18n.T("chip.label", { model: fullName, status: word }),
+        });
+      }
+      return Object.assign({}, base, {
+        dot: "text-faint",
+        word: "",
+        compactWord: "",
+        ink: "text-muted",
+        tip: I18n.T("chip.tipCatalogMissing", { model: fullName, provider }) + demoSuffix,
+        label: I18n.T("chip.label", { model: fullName, status: I18n.T("status.nodata") }),
+      });
+    }
+
     const time = I18n.Date(state.updatedAt, "time");
 
     if (h.state === "operational") {
@@ -1425,6 +1635,7 @@ module.exports = plugin.defineWindow((ctx) => {
       state.showAll ? "1" : "0",
       state.demo ? "d" : "n",
       state.updatedAt,
+      state.catalogAt,
       state.error,
       state.models.length ? "c" : "n",
     ].join("|");
@@ -1595,9 +1806,9 @@ module.exports = plugin.defineWindow((ctx) => {
     return ui.row(style, kids);
   }
 
-  function untrackedRow(view, id, isCurrent, base) {
-    const t = toneFor("nodata");
-    const name = displayName("opencode-go", id);
+  function untrackedRow(view, providerId, id, isCurrent, base, toneState) {
+    const t = toneFor(toneState || "nodata");
+    const name = displayName(providerId, id);
     const colKids = [
       ui.text(name, {
         size: 12,
@@ -1607,20 +1818,21 @@ module.exports = plugin.defineWindow((ctx) => {
         truncate: true,
       }),
     ];
-    const price = priceRich("opencode-go", id, isCurrent ? null : base, "", 10);
+    const price = priceRich(providerId, id, isCurrent ? null : base, "", 10);
     if (price) colKids.push(price);
 
     const kids = [dot(t.dot, 8), ui.col({ gap: 1, grow: 1, shrink: true, minW: 0 }, colKids)];
     if (isCurrent) {
       kids.push(ui.text(I18n.T("panel.currentTag"), { size: 11, color: "text-muted", noWrap: true }));
     } else {
+      const key = providerId === "opencode-go" ? "mh-sw-other-" + id : "mh-sw-" + providerId + "-" + id;
       kids.push(
         ui.button({
-          key: "mh-sw-other-" + id,
+          key,
           text: I18n.T("action.switch"),
           variant: "outline",
           size: "small",
-          onPress: view.Handler(() => switchModel("opencode-go", id)),
+          onPress: view.Handler(() => switchModel(providerId, id)),
         }),
       );
     }
@@ -1661,8 +1873,8 @@ module.exports = plugin.defineWindow((ctx) => {
         );
       }
 
-      // fetch error / stale banner
-      if (state.error) {
+      // fetch error / stale banner (the public status feed is irrelevant to catalog-only providers)
+      if (state.error && !(cur.service && isCatalogService(cur.service))) {
         const bannerKids = [];
         if (data) {
           bannerKids.push(
@@ -1682,7 +1894,7 @@ module.exports = plugin.defineWindow((ctx) => {
               icon: "refresh",
               variant: "outline",
               size: "small",
-              onPress: view.Handler(() => fetchStatus(true)),
+              onPress: view.Handler(() => refreshAll()),
             }),
           );
         }
@@ -1696,10 +1908,23 @@ module.exports = plugin.defineWindow((ctx) => {
 
       // header row: service + status + refresh + link
       const svc = cur.service || null;
-      const comp = data && svc && data.components ? data.components[svc] : null;
-      const planTone = toneFor(comp ? comp.status : "loading");
-      const planLabel = svc ? I18n.T("plan." + svc) : I18n.T("plan.other");
-      const planWord = comp ? planTone.word : state.loading || !state.fetchedOnce ? I18n.T("status.loading") : I18n.T("status.nodata");
+      const catalogOnly = isCatalogService(svc);
+      const providerLabel = cur.model ? providerNameFor(cur.model.providerId, cur.model.modelId) : I18n.T("plan.other");
+      const comp = !catalogOnly && data && svc && data.components ? data.components[svc] : null;
+      let planTone;
+      let planLabel;
+      let planWord;
+      if (catalogOnly) {
+        const ch = cur.health || { state: "nodata" };
+        const stateName = isDown(ch.state) ? ch.state : ch.state === "catalog" ? "catalog" : ch.state === "loading" ? "loading" : "nodata";
+        planTone = toneFor(stateName);
+        planLabel = providerLabel;
+        planWord = stateName === "catalog" ? I18n.T("status.catalog") : planTone.word;
+      } else {
+        planTone = toneFor(comp ? comp.status : "loading");
+        planLabel = svc ? I18n.T("plan." + svc) : I18n.T("plan.other");
+        planWord = comp ? planTone.word : state.loading || !state.fetchedOnce ? I18n.T("status.loading") : I18n.T("status.nodata");
+      }
       const top = [
         dot(planTone.dot, 8),
         ui.text(planLabel + " · " + planWord, { size: 13, weight: "semibold", color: "text-strong", noWrap: true }),
@@ -1708,9 +1933,10 @@ module.exports = plugin.defineWindow((ctx) => {
         top.push(ui.badge({ text: I18n.T("demo.badge"), variant: "warning" }));
       }
       top.push(ui.spacer({ grow: 1 }));
-      if (state.updatedAt > 0) {
+      const shownUpdatedAt = catalogOnly ? state.catalogAt : state.updatedAt;
+      if (shownUpdatedAt > 0) {
         top.push(
-          ui.text(I18n.T("panel.updated", { time: I18n.Date(state.updatedAt, "time") }), {
+          ui.text(I18n.T("panel.updated", { time: I18n.Date(shownUpdatedAt, "time") }), {
             size: 11,
             color: "text-faint",
             noWrap: true,
@@ -1724,7 +1950,7 @@ module.exports = plugin.defineWindow((ctx) => {
           label: I18n.T("action.refresh"),
           size: "small",
           variant: "ghost",
-          onPress: view.Handler(() => fetchStatus(true)),
+          onPress: view.Handler(() => refreshAll()),
         }),
       );
       top.push(
@@ -1785,7 +2011,7 @@ module.exports = plugin.defineWindow((ctx) => {
             block,
           ),
         );
-        if (hasBasePrice && cur.service === "go") {
+        if (hasBasePrice) {
           body.push(ui.text(I18n.T("panel.priceLegend"), { size: 10, color: "text-faint", wrap: true }));
         }
       } else {
@@ -1793,7 +2019,7 @@ module.exports = plugin.defineWindow((ctx) => {
       }
 
       // recommendations when the current model is down
-      if (cur.model && cur.service === "go" && cur.health && isDown(cur.health.state)) {
+      if (cur.model && cur.service && cur.health && isDown(cur.health.state)) {
         const peers = recommendations(cur, 3);
         body.push(ui.text(I18n.T("panel.recommended"), { size: 11, weight: "semibold", color: "text-muted" }));
         if (peers.length) {
@@ -1858,7 +2084,54 @@ module.exports = plugin.defineWindow((ctx) => {
             body.push(ui.text(I18n.T("panel.untrackedNote"), { size: 11, color: "text-faint", wrap: true }));
             const curId = cur.model && cur.service === "go" ? cur.model.modelId : "";
             const rows = [];
-            for (const id of others) rows.push(untrackedRow(view, id, id === curId, basePrice));
+            for (const id of others) rows.push(untrackedRow(view, "opencode-go", id, id === curId, basePrice));
+            body.push(ui.col({ w: "full", gap: 2 }, rows));
+          }
+        }
+      }
+
+      // providers without a public status feed: list enabled models from the active catalog
+      if (catalogOnly && cur.model) {
+        const others = providerModels(cur.model.providerId, cur.model.modelId);
+        if (others.length) {
+          body.push(ui.divider({ key: "mh-div-provider" }));
+          const toggleKids = [
+            ui.text(I18n.T("panel.providerModels", { provider: providerLabel, count: others.length }), {
+              size: 11,
+              weight: "semibold",
+              color: "text-muted",
+              noWrap: true,
+            }),
+            ui.spacer({ grow: 1 }),
+            ui.text(state.showAll ? "▾" : "▸", { size: 11, color: "text-faint", noWrap: true }),
+          ];
+          body.push(
+            ui.row(
+              {
+                key: "model-health:provider-models-toggle",
+                w: "full",
+                h: 26,
+                px: 4,
+                gap: 6,
+                align: "center",
+                radius: 4,
+                hover: "surface-hover",
+                hoverTransition: "instant",
+                cursor: "pointer",
+                role: "button",
+                focusable: true,
+                onPress: view.Handler(() => {
+                  state.showAll = !state.showAll;
+                  triggerChange();
+                }),
+              },
+              toggleKids,
+            ),
+          );
+          if (state.showAll) {
+            body.push(ui.text(I18n.T("panel.catalogNote"), { size: 11, color: "text-faint", wrap: true }));
+            const rows = [];
+            for (const id of others) rows.push(untrackedRow(view, cur.model.providerId, id, false, basePrice, "catalog"));
             body.push(ui.col({ w: "full", gap: 2 }, rows));
           }
         }
@@ -1907,7 +2180,7 @@ module.exports = plugin.defineWindow((ctx) => {
           variant: "outline",
           size: "small",
           loading: state.loading,
-          onPress: view.Handler(() => fetchStatus(true)),
+          onPress: view.Handler(() => refreshAll()),
         }),
         ui.button({
           key: "mh-d-site",
@@ -1982,7 +2255,7 @@ module.exports = plugin.defineWindow((ctx) => {
     title: I18n.T("command.refresh"),
     description: I18n.T("command.refreshDesc"),
     keywords: "статус модели обновить model status refresh",
-    run: () => fetchStatus(true),
+    run: () => refreshAll(),
   });
 
   ctx.AddCommand({

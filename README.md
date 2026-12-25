@@ -4,7 +4,7 @@
 
 **An unofficial GUI plugin for the OpenCode Desktop shell** — model health, prices, and availability in a persistent side panel (GUI plugin contract `1.22`, developed against OpenCode Desktop 2.6.6). OpenCode Desktop itself is developed by the OpenCode team ([opencode.ai](https://opencode.ai)); this plugin is not affiliated with or endorsed by it.
 
-**Status:** public repository, version 1.3.5, MIT License. npm publication: 1.3.5 is the current release (`latest`, 2026-12-25). Automated tests: 21/21 pass (`npm test`). The plugin is installed in the maintainer's OpenCode profile; live visual confirmation in OpenCode Desktop 2.6.6+ is still pending.
+**Status:** public repository, version 1.3.5, MIT License. npm publication: 1.3.5 is the current release (`latest`, 2026-12-25). Automated tests: 21/21 pass (`npm test`). The plugin is installed in the maintainer's OpenCode profile; live visual confirmation in OpenCode Desktop 2.6.7 passed on 2026-12-25 (CommandCode catalog chip/panel, prices and provider model switcher).
 
 ## Why use it
 

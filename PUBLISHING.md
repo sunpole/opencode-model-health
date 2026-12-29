@@ -43,7 +43,7 @@ Release tags must be `v<version>` and match `package.json` (`version`).
 - [ ] Review the diff and `CHANGELOG.md` (`AUDIT.md` is the historical audit for v1.2.1).
 - [ ] Run `npm test` and `npm pack --dry-run --json` after final edits.
 - [ ] Manually test the GUI on the intended OpenCode Desktop version, including granting `network`, status failure/recovery, demo mode, and actual model switching.
-- [ ] Confirm the license and maintainer details (MIT; Anton Mahomedov / sunpole).
+- [ ] Confirm the license and maintainer details (MIT; Anton Magomedov / sunpole).
 - [ ] Version updated via the release steps above; `npm run version:check` passes.
 - [ ] GitHub Release published and README install commands updated.
 - [ ] npm publish completed with 2FA; `latest` dist-tag points to the new version.
